@@ -720,6 +720,33 @@
       document.getElementById("horarioSuReunion").addEventListener("input", function () { this.classList.remove("falta"); });
       document.getElementById("ubicacionCong").addEventListener("input", function () { this.classList.remove("falta"); });
 
+      /* ---------- Guardar en la hoja Salidas (Cerebro) ---------- */
+      // La página manda al Cerebro lo mismo que manda por WhatsApp, pero
+      // partido: un mensaje por cada orador y cada fecha, porque el
+      // servidor solo toma un orador y una fecha por mensaje.
+      var CEREBRO_URL = "https://script.google.com/macros/s/AKfycbwdhRKZtcQePzd3_4ONzhNjHFF7Wq_MpmN4AH95ux3ke3V3H-al_vCA66dxZo4EUU__1A/exec";
+
+      function mensajeHoja(cong, horarioTxt, ubicacionTxt, env) {
+        return [
+          "Congregación: " + cong,
+          "Horario de su reunión: " + horarioTxt,
+          "Ubicación: " + ubicacionTxt,
+          "Orador: " + env.o.nombre,
+          "Discurso: N.º " + env.d.n + " — " + env.d.t,
+          "Fecha: " + env.fecha
+        ].join("\n");
+      }
+
+      function guardarSalidaHoja(mensaje) {
+        var url = CEREBRO_URL + "?text=" + encodeURIComponent(mensaje) + "&destination=salidas";
+        return fetch(url).then(function (resp) { return resp.json(); }).then(function (r) {
+          if (r && r.ok) return { ok: true };
+          return { ok: false, reason: (r && r.reason) ? r.reason : "El servidor no contestó que se guardó." };
+        }).catch(function () {
+          return { ok: false, reason: "No se pudo conectar con la hoja (sin internet o el servidor no contestó)." };
+        });
+      }
+
       document.getElementById("btnEnviar").addEventListener("click", function () {
         var aviso = document.getElementById("avisoFinal");
         var congInput = document.getElementById("cong");
@@ -794,52 +821,103 @@
         var mensaje = lineas.join("\n");
         var url = "https://wa.me/" + WHATSAPP_DESTINO + "?text=" + encodeURIComponent(mensaje);
 
-        aviso.className = "aviso ok";
-        aviso.innerHTML = "<strong>Listo.</strong> Este es el mensaje que llegará por WhatsApp. " +
-          "Si WhatsApp no se abrió solo, toque el botón verde «Abrir WhatsApp y enviar»; " +
-          "o copie el mensaje y péguelo directo en WhatsApp:" +
-          "<pre></pre>" +
-          '<div class="fila"><a class="btn-wa2" target="_blank" rel="noopener" href="' + url + '">Abrir WhatsApp y enviar</a>' +
-          '<button type="button" class="btn-copiar">Copiar mensaje</button></div>';
-        aviso.querySelector("pre").textContent = mensaje;
-        aviso.querySelector(".btn-copiar").addEventListener("click", function () {
-          var b = this;
-          function hecho() { b.textContent = "¡Copiado!"; setTimeout(function () { b.textContent = "Copiar mensaje"; }, 2000); }
-          // Respaldo para archivos descargados o visores donde el
-          // portapapeles moderno no está disponible: textarea + execCommand.
-          function respaldo() {
-            var ta = document.createElement("textarea");
-            ta.value = mensaje;
-            ta.setAttribute("readonly", "");
-            ta.style.position = "fixed";
-            ta.style.opacity = "0";
-            document.body.appendChild(ta);
-            ta.select();
-            ta.setSelectionRange(0, ta.value.length);
-            try { document.execCommand("copy"); } catch (e) { /* sin respaldo */ }
-            document.body.removeChild(ta);
-            hecho();
-          }
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(mensaje).then(hecho, respaldo);
-          } else { respaldo(); }
+        // --- Guardar en la hoja Salidas y avisar por WhatsApp ---
+        // Un envío por cada orador y cada fecha: el servidor solo toma
+        // un orador y una fecha por mensaje, así que se parte la lista.
+        // El botón se deshabilita en cuanto se toca para no guardar
+        // dos veces lo mismo.
+        var btn = document.getElementById("btnEnviar");
+        btn.disabled = true;
+        btn.textContent = "Enviando…";
+
+        var envios = [];
+        elegidos.forEach(function (e) {
+          e.fecha.split(",").forEach(function (f) {
+            var una = f.trim();
+            if (una) envios.push({ o: e.o, d: e.d, fecha: una });
+          });
         });
-        // Si el navegador bloquea la apertura automática (pasa en Safari y
-        // en visores de archivos), se intenta de nuevo con un enlace real;
-        // el botón verde del cuadro queda como camino manual.
-        var ventana = window.open(url, "_blank");
-        if (!ventana) {
-          var enlace = document.createElement("a");
-          enlace.href = url;
-          enlace.target = "_blank";
-          enlace.rel = "noopener";
-          enlace.style.display = "none";
-          document.body.appendChild(enlace);
-          enlace.click();
-          document.body.removeChild(enlace);
-        }
+
+        aviso.className = "aviso ok";
+        aviso.innerHTML = "<strong>Guardando en la hoja…</strong> 0 de " + envios.length + " salida(s). Esto puede tardar unos segundos por salida.";
         aviso.scrollIntoView({ behavior: "smooth", block: "center" });
+
+        var resultados = [];
+        var cadena = Promise.resolve();
+        envios.forEach(function (env) {
+          cadena = cadena.then(function () {
+            return guardarSalidaHoja(mensajeHoja(cong, horarioTxt, ubicacionTxt, env)).then(function (r) {
+              resultados.push({ env: env, ok: r.ok, reason: r.reason });
+              aviso.innerHTML = "<strong>Guardando en la hoja…</strong> " + resultados.length + " de " + envios.length + " salida(s). Esto puede tardar unos segundos por salida.";
+            });
+          });
+        });
+        cadena.then(function () {
+          var guardados = resultados.filter(function (r) { return r.ok; }).length;
+          var lista = '<ul style="margin:10px 0 0;padding-left:20px">' + resultados.map(function (r) {
+            return "<li>" + (r.ok ? "✓ " : "⚠ ") + r.env.o.nombre + " — " + r.env.fecha + (r.ok ? ": guardado en la hoja" : ": necesita revisión — " + r.reason) + "</li>";
+          }).join("") + "</ul>";
+          var titulo;
+          if (guardados === envios.length) {
+            titulo = "<strong>Listo.</strong> Las " + guardados + " salida(s) quedaron guardadas en la hoja.";
+            btn.textContent = "Enviado";
+          } else if (guardados > 0) {
+            titulo = "<strong>Listo en parte.</strong> Se guardaron " + guardados + " de " + envios.length + " salida(s) en la hoja. Las que faltan se pueden mandar por WhatsApp y el encargado las anota a mano.";
+            btn.textContent = "Enviado en parte";
+          } else {
+            titulo = "<strong>No se pudo guardar en la hoja.</strong> Mande el mensaje por WhatsApp y el encargado lo anota a mano.";
+            btn.disabled = false;
+            btn.textContent = "Enviar por WhatsApp";
+          }
+          aviso.className = "aviso ok";
+          aviso.innerHTML = titulo + lista +
+            " Este es el mensaje que llegará por WhatsApp. " +
+            "Si WhatsApp no se abrió solo, toque el botón verde «Abrir WhatsApp y enviar»; " +
+            "o copie el mensaje y péguelo directo en WhatsApp:" +
+            "<pre></pre>" +
+            '<div class="fila"><a class="btn-wa2" target="_blank" rel="noopener" href="' + url + '">Abrir WhatsApp y enviar</a>' +
+            '<button type="button" class="btn-copiar">Copiar mensaje</button></div>';
+          aviso.querySelector("pre").textContent = mensaje;
+          aviso.querySelector(".btn-copiar").addEventListener("click", function () {
+            var b = this;
+            function hecho() { b.textContent = "¡Copiado!"; setTimeout(function () { b.textContent = "Copiar mensaje"; }, 2000); }
+            // Respaldo para archivos descargados o visores donde el
+            // portapapeles moderno no está disponible: textarea + execCommand.
+            function respaldo() {
+              var ta = document.createElement("textarea");
+              ta.value = mensaje;
+              ta.setAttribute("readonly", "");
+              ta.style.position = "fixed";
+              ta.style.opacity = "0";
+              document.body.appendChild(ta);
+              ta.select();
+              ta.setSelectionRange(0, ta.value.length);
+              try { document.execCommand("copy"); } catch (e) { /* sin respaldo */ }
+              document.body.removeChild(ta);
+              hecho();
+            }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(mensaje).then(hecho, respaldo);
+            } else { respaldo(); }
+          });
+          // El WhatsApp se abre al final, cuando ya terminaron los
+          // envíos a la hoja (si el navegador lo bloquea, queda el
+          // botón verde del cuadro como camino manual).
+          var ventana = window.open(url, "_blank");
+          if (!ventana) {
+            var enlace = document.createElement("a");
+            enlace.href = url;
+            enlace.target = "_blank";
+            enlace.rel = "noopener";
+            enlace.style.display = "none";
+            document.body.appendChild(enlace);
+            enlace.click();
+            document.body.removeChild(enlace);
+          }
+          aviso.scrollIntoView({ behavior: "smooth", block: "center" });
+        });
       });
+
     </script>
   </body>
 </html>
