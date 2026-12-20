@@ -535,7 +535,9 @@
          FECHAS_BLOQUEADAS: compromisos de la congregación, bloquean a
          todos los oradores. FECHAS_OCUPADAS_ORADOR: salidas ya anotadas
          en la hoja Salidas; solo bloquean a ese orador (la misma fecha
-         con otro orador no es conflicto). */
+         con otro orador no es conflicto). Esta lista fija es el respaldo:
+         al abrir, se reemplaza por la lectura en vivo de la hoja
+         (ver «Salidas en vivo» más abajo). */
       var FECHAS_BLOQUEADAS = {
         20270130: "Visita del superintendente",
         20270131: "Visita del superintendente",
@@ -560,6 +562,116 @@
         ORADORES.forEach(function (o) { if (o.id === id) nombre = o.nombre; });
         return (nombre ? nombre + " ya" : "Ya") + " tiene una salida ese día";
       }
+
+      /* ---------- Salidas en vivo desde la hoja Salidas ----------
+         Al abrir el formulario se lee la hoja Salidas (la misma que usa
+         Salidas Nueva) descargándola como Excel público, igual que hace
+         el carrusel web de salidas, y las fechas futuras de cada orador
+         reemplazan su lista fija de arriba: si una salida se anota, se
+         mueve o se borra en la hoja, el calendario lo refleja solo.
+         Si la lectura falla (sin internet o la hoja no responde), se
+         queda la lista fija FECHAS_OCUPADAS_ORADOR como respaldo y el
+         formulario sigue funcionando igual. Los compromisos generales
+         FECHAS_BLOQUEADAS no cambian. */
+      var SALIDAS_XLSX_URL = "https://docs.google.com/spreadsheets/d/1rqSbxJXl6Fbuw9mo6aFr_pJLFzw48cJdBvVoCJrHH-I/export?format=xlsx";
+      var salidasEnVivoOk = false;
+      var salidasUltimoIntento = 0;
+
+      // Lee el Excel descargado (mismo lector del carrusel web).
+      async function leerExcelSalidas(buffer) {
+        const u = new Uint8Array(buffer), view = new DataView(buffer), n16 = i => view.getUint16(i, true), n32 = i => view.getUint32(i, true), decoder = new TextDecoder(), entries = {};
+        let end = u.length - 22; while (end >= 0 && n32(end) !== 0x06054b50) end--; if (end < 0) throw Error("Formato de archivo");
+        let pos = n32(end + 16); for (let i = 0; i < n16(end + 10); i++) { const len = n16(pos + 28), name = decoder.decode(u.slice(pos + 46, pos + 46 + len)); entries[name] = [n32(pos + 42), n32(pos + 20), n16(pos + 10)]; pos += 46 + len + n16(pos + 30) + n16(pos + 32); }
+        async function xml(name) { const [p, size, method] = entries[name]; const start = p + 30 + n16(p + 26) + n16(p + 28); let b = new Blob([u.slice(start, start + size)]); let txt = method === 0 ? await b.text() : await new Response(b.stream().pipeThrough(new DecompressionStream("deflate-raw"))).text(); return new DOMParser().parseFromString(txt, "application/xml"); }
+        const strings = entries["xl/sharedStrings.xml"] ? [...(await xml("xl/sharedStrings.xml")).getElementsByTagName("si")].map(x => x.textContent) : [];
+        const book = await xml("xl/workbook.xml"), rels = await xml("xl/_rels/workbook.xml.rels"), sheets = [];
+        for (const tab of book.getElementsByTagName("sheet")) {
+          const rel = [...rels.getElementsByTagName("Relationship")].find(x => x.getAttribute("Id") === tab.getAttribute("r:id")); const path = new URL(rel.getAttribute("Target"), "https://local/xl/workbook.xml").pathname.slice(1); const sheet = await xml(path), rows = [];
+          for (const c of sheet.getElementsByTagName("c")) { const [, letters, num] = c.getAttribute("r").match(/^([A-Z]+)(\d+)$/); if (letters.length > 1) continue; const row = rows[+num - 1] ?? []; let v = c.querySelector("v")?.textContent || ""; if (c.getAttribute("t") === "s") v = strings[+v]; else if (c.getAttribute("t") === "inlineStr") v = c.textContent; else if (+v > 40000 && +v < 70000) v = new Date((Math.floor(+v) - 25569) * 86400000).toISOString().slice(0, 10); row[letters.charCodeAt(0) - 65] = v; }
+          sheets.push({ name: tab.getAttribute("name"), rows });
+        }
+        return sheets;
+      }
+
+      // Fechas de salida de una pestaña, con la misma lectura por
+      // posición del carrusel: columna = mes, y debajo de la fecha van
+      // día y hora y congregación. Cada pestaña trae dos bloques del
+      // mismo año; se leen todos y el año sale del encabezado de arriba.
+      function extraerFechasSalidas(rows) {
+        var claves = {};
+        var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+        var hoyClave = hoy.getFullYear() * 10000 + (hoy.getMonth() + 1) * 100 + hoy.getDate();
+        for (var col = 1; col <= 12; col++) {
+          for (var r = 0; r < rows.length; r++) {
+            var val = function (offset) { return String((rows[r + offset] || [])[col] == null ? "" : rows[r + offset][col]).replace(/[\u200e\u200f]/g, "").trim(); };
+            var raw = val(0);
+            var full = raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](20\d{2})$/);
+            var iso = raw.match(/^(20\d{2})-(\d{2})-(\d{2})$/);
+            var simple = raw.match(/^(?:(?:sábado|sabado|domingo|domigo)\s+)?(\d{1,2})(?: de [a-z]+)?$/i);
+            if (!full && !iso && !simple) continue;
+            var d = Number(full ? full[1] : iso ? iso[3] : simple[1]);
+            var m = Number(full ? full[2] : iso ? iso[2] : col);
+            var y = Number(full ? full[3] : iso ? iso[1] : 0);
+            if (!y) {
+              for (var j = r; j >= 0; j--) {
+                var marker = String((rows[j] || [])[0] == null ? "" : rows[j][0]).match(/(?:^|\s)(20\d{2})(?:\.0)?\s*$/);
+                if (marker) { y = Number(marker[1]); break; }
+              }
+            }
+            if (!y || m < 1 || m > 12 || d < 1 || d > new Date(y, m, 0).getDate()) continue;
+            if (!val(2) || !val(1) || !(/:|[ap]\.?m|^0\.\d|^sabado \d/i.test(val(1)))) continue;
+            var clave = y * 10000 + m * 100 + d;
+            if (clave >= hoyClave) claves[clave] = "Ya tiene una salida ese día";
+          }
+        }
+        return claves;
+      }
+
+      // Aplica las pestañas leídas: cada orador encontrado queda con
+      // sus fechas en vivo; el que no aparezca conserva su respaldo.
+      // Si no se reconocen casi todas las pestañas, no se toca nada.
+      function procesarHojasSalidas(sheets) {
+        var porPestana = [
+          ["Ezequiel", "ezequiel"], ["Lucio", "lucio"], ["Daniel", "daniel"],
+          ["Alejandro", "alejandro"], ["Edgar", "edgar"]
+        ];
+        var encontradas = [];
+        sheets.forEach(function (sh) {
+          var nombre = String(sh.name || "").trim();
+          porPestana.forEach(function (par) {
+            if (nombre.indexOf(par[0]) === 0) encontradas.push({ id: par[1], rows: sh.rows });
+          });
+        });
+        if (encontradas.length < 4) return false;
+        encontradas.forEach(function (e) {
+          FECHAS_OCUPADAS_ORADOR[e.id] = extraerFechasSalidas(e.rows);
+        });
+        // Si ya había elegido una fecha que ahora resulta ocupada, se quita.
+        ORADORES.forEach(function (o) {
+          var cambio = false;
+          Object.keys(fechasSel[o.id]).forEach(function (c) {
+            if (motivoBloqueo(o.id, Number(c))) { delete fechasSel[o.id][c]; cambio = true; }
+          });
+          if (cambio) sincronizarFecha(o.id);
+        });
+        if (typeof calModal !== "undefined" && calModal && !calModal.hidden && calOrador) pintarCalendario();
+        return true;
+      }
+
+      function cargarSalidasEnVivo() {
+        var ahora = Date.now();
+        if (salidasEnVivoOk || ahora - salidasUltimoIntento < 30000) return;
+        salidasUltimoIntento = ahora;
+        fetch(SALIDAS_XLSX_URL, { cache: "no-store" })
+          .then(function (res) {
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            return res.arrayBuffer();
+          })
+          .then(leerExcelSalidas)
+          .then(function (sheets) { salidasEnVivoOk = procesarHojasSalidas(sheets); })
+          .catch(function () { /* sin conexión: queda el respaldo fijo */ });
+      }
+      /* ---------- fin salidas en vivo ---------- */
 
       function claveFecha(a, m, d) { return a * 10000 + (m + 1) * 100 + d; }
       function fechaLargaTxt(a, m, d) {
@@ -681,6 +793,7 @@
 
       function abrirCalendario(id) {
         calOrador = id;
+        cargarSalidasEnVivo(); // reintenta si la primera lectura falló
         var o = null;
         ORADORES.forEach(function (x) { if (x.id === id) o = x; });
         calTitulo.textContent = "Fecha de la visita de " + o.nombre;
@@ -980,6 +1093,7 @@
         });
       });
 
+      cargarSalidasEnVivo();
     </script>
   </body>
 </html>
