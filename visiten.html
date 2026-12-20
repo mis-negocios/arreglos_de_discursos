@@ -234,6 +234,15 @@
               <label class="flabel" for="cong">Nombre de su congregación <span class="req">*</span></label>
               <input type="text" id="cong" placeholder="Ejemplo: Ejidos de San Cristóbal" autocomplete="organization" />
             </div>
+            <div class="campo">
+              <label class="flabel" for="encargado">Su nombre (quien hace el arreglo)</label>
+              <input type="text" id="encargado" placeholder="Nombre completo" autocomplete="name" />
+            </div>
+            <div class="campo">
+              <label class="flabel" for="encargadoWa">Su WhatsApp</label>
+              <input type="text" id="encargadoWa" placeholder="Ejemplo: 55 1234 5678" autocomplete="tel" inputmode="tel" />
+              <p class="send-note" style="text-align:left;margin-left:0">Para avisarle el arreglo ya aprobado. Su lista queda como pendiente hasta que se apruebe.</p>
+            </div>
             <div class="horario" role="note">
               <svg class="reloj" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
               <p style="margin:0">Nuestras reuniones son los <strong>sábados a las 6:00 de la tarde</strong>. La visita es en ese horario.</p>
@@ -378,6 +387,9 @@
           var lineas = [];
           lineas.push("*Arreglos — Que nos visiten*");
           lineas.push("Congregación: " + cong);
+          var encargado = document.getElementById("encargado").value.trim();
+          var encargadoWa = document.getElementById("encargadoWa").value.trim();
+          if (encargado) lineas.push("Encargado del arreglo: " + encargado + (encargadoWa ? " (" + encargadoWa + ")" : ""));
           leerOradores().forEach(function (o, i) {
             lineas.push("");
             lineas.push("*Orador " + (i + 1) + ":* " + o.nombre);
@@ -431,6 +443,27 @@
           aviso.scrollIntoView({ behavior: "smooth", block: "center" });
         }
 
+        // Guarda cada orador como PENDIENTE en la pestaña PENDIENTES de
+        // VISITAS (nunca directo en VISITAS: primero se aprueba). Si el
+        // guardado falla, el WhatsApp sigue siendo el respaldo.
+        var CEREBRO_URL = "https://script.google.com/macros/s/AKfycbwdhRKZtcQePzd3_4ONzhNjHFF7Wq_MpmN4AH95ux3ke3V3H-al_vCA66dxZo4EUU__1A/exec";
+        function guardarPendientes(cong, oradores) {
+          var encargado = document.getElementById("encargado").value.trim();
+          var encargadoWa = document.getElementById("encargadoWa").value.trim();
+          oradores.forEach(function (o) {
+            var discursos = o.discursos.map(function (d) {
+              return (d.num || "___") + (d.titulo ? " — " + d.titulo : "");
+            }).join("; ");
+            var url = CEREBRO_URL + "?action=visitaPendiente" +
+              "&cong=" + encodeURIComponent(cong) +
+              "&orador=" + encodeURIComponent(o.nombre) +
+              "&discursos=" + encodeURIComponent(discursos) +
+              "&encargado=" + encodeURIComponent(encargado) +
+              "&whatsapp=" + encodeURIComponent(encargadoWa);
+            fetch(url).catch(function () {});
+          });
+        }
+
         document.getElementById("cong").addEventListener("input", function () { this.classList.remove("falta"); });
 
         document.getElementById("btnEnviar").addEventListener("click", function () {
@@ -448,6 +481,7 @@
             aviso.scrollIntoView({ behavior: "smooth", block: "center" });
             return;
           }
+          guardarPendientes(cong, oradores);
           var mensaje = armarMensaje();
           var url = "https://wa.me/" + WHATSAPP_DESTINO + "?text=" + encodeURIComponent(mensaje);
           mostrarEnvio(aviso, mensaje, url);
