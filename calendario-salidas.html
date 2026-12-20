@@ -80,8 +80,10 @@ function mostrar(d,s){
   document.getElementById('btn-confirmar').onclick=function(){
    var can=document.getElementById('in-cancion').value.trim();
    if(!ESCRITURA_URL){document.getElementById('conf-msg').textContent='Versión de prueba: todavía no se envía. Al conectar la escritura, aquí se guarda la canción y la confirmación con fecha.';return}
-   fetch(ESCRITURA_URL,{method:'POST',body:JSON.stringify({accion:'confirmar',fecha:clave(d),orador:s.orador,cancion:can})})
-    .then(function(){document.getElementById('conf-msg').textContent='Confirmado. Gracias.';})
+   var q='?action=salidaConfirmar&fecha='+encodeURIComponent(clave(d))+'&orador='+encodeURIComponent(s.orador)+'&cancion='+encodeURIComponent(can);
+   fetch(ESCRITURA_URL+q).then(function(r){return r.json()}).then(function(r){
+     document.getElementById('conf-msg').textContent=(r&&r.ok)?'Confirmado. Gracias.':'No se pudo guardar; inténtelo de nuevo.';
+     if(r&&r.ok){document.getElementById('f-conf').textContent='Sí';if(can)document.getElementById('f-cancion').textContent=can;}})
     .catch(function(){document.getElementById('conf-msg').textContent='No se pudo enviar; inténtelo de nuevo.';});};}
  else caja.style.display='none';
  f.scrollIntoView({behavior:'smooth',block:'nearest'});
@@ -95,7 +97,7 @@ grid.addEventListener('touchend',e=>{if(toqueX===null)return;let dx=e.changedTou
  if(Math.abs(dx)<40)return;mes+=(dx<0?1:-1);if(mes>11){mes=0;anio++}if(mes<0){mes=11;anio--}pintar();},{passive:true});
 
 const TABLA_ID='1rYumKTNbaT8q_dDhic1TQdA6dvfpkzPeWWe8vVvY9hY';
-const ESCRITURA_URL=''; /* Apps Script nuevo (prueba): pegar aqui la URL /exec al desplegarlo */
+const ESCRITURA_URL='https://script.google.com/macros/s/AKfycbwdhRKZtcQePzd3_4ONzhNjHFF7Wq_MpmN4AH95ux3ke3V3H-al_vCA66dxZo4EUU__1A/exec'; /* Cerebro: action=salidaConfirmar (punto 4) */
 let compromisos={};
 function parseCSV(txt){let rows=[],row=[],cur='',q=false;for(let i=0;i<txt.length;i++){let c=txt[i];
  if(q){if(c=='"'){if(txt[i+1]=='"'){cur+='"';i++}else q=false}else cur+=c}

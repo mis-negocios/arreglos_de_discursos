@@ -982,6 +982,26 @@
         });
       }
 
+      // Guardado en la tabla limpia (punto 4): encargado, canción y
+      // confirmación solos. Va ADEMÁS del guardado en la hoja Salidas
+      // vieja durante la transición; la guardia del Cerebro evita
+      // duplicados (mismo orador y fecha).
+      function guardarTablaLimpia(cong, encargadoNombre, encargadoWhats, horarioTxt, ubicacionTxt, env) {
+        var q = "?action=salidaNueva" +
+          "&fecha=" + encodeURIComponent(env.fecha) +
+          "&orador=" + encodeURIComponent(env.o.nombre) +
+          "&congregacion=" + encodeURIComponent(cong) +
+          "&bosquejo=" + encodeURIComponent(env.d.n) +
+          "&titulo=" + encodeURIComponent(env.d.t) +
+          "&hora=" + encodeURIComponent(horarioTxt) +
+          "&ubicacion=" + encodeURIComponent(ubicacionTxt) +
+          "&encargado=" + encodeURIComponent(encargadoNombre) +
+          "&whatsapp=" + encodeURIComponent(encargadoWhats);
+        return fetch(CEREBRO_URL + q).then(function (resp) { return resp.json(); })
+          .then(function (r) { return { ok: !!(r && r.ok), duplicado: !!(r && r.duplicado) }; })
+          .catch(function () { return { ok: false }; });
+      }
+
       document.getElementById("btnEnviar").addEventListener("click", function () {
         var aviso = document.getElementById("avisoFinal");
         var congInput = document.getElementById("cong");
@@ -1093,6 +1113,8 @@
         envios.forEach(function (env) {
           cadena = cadena.then(function () {
             return guardarSalidaHoja(mensajeHoja(cong, encargadoNombre, encargadoWhats, horarioTxt, ubicacionTxt, env)).then(function (r) {
+              return guardarTablaLimpia(cong, encargadoNombre, encargadoWhats, horarioTxt, ubicacionTxt, env).then(function () { return r; });
+            }).then(function (r) {
               resultados.push({ env: env, ok: r.ok, reason: r.reason });
               aviso.innerHTML = "<strong>Guardando en la hoja…</strong> " + resultados.length + " de " + envios.length + " salida(s). Esto puede tardar unos segundos por salida.";
             });
