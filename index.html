@@ -93,7 +93,7 @@
         padding: 20px;
       }
       label.flabel { display: block; font-weight: 700; font-size: 15px; margin-bottom: 6px; color: #16233a; }
-      input[type="text"] {
+      input[type="text"], input[type="tel"] {
         width: 100%;
         border: 1.5px solid #c3ccd9;
         border-radius: 10px;
@@ -101,7 +101,7 @@
         font: inherit; font-size: 16px;
         background: #fbfcfe; color: #16233a;
       }
-      input[type="text"]:focus { outline: 3px solid rgba(185, 138, 47, 0.35); border-color: var(--gold); }
+      input[type="text"]:focus, input[type="tel"]:focus { outline: 3px solid rgba(185, 138, 47, 0.35); border-color: var(--gold); }
       input[type="file"] { width: 100%; font: inherit; font-size: 15px; color: #16233a; }
       input.falta { border-color: var(--err); outline: 3px solid rgba(179, 38, 30, 0.2); }
       .campo + .campo { margin-top: 16px; }
@@ -354,6 +354,15 @@
               <label class="flabel" for="cong">Por favor escriba el nombre de su congregación</label>
               <input type="text" id="cong" placeholder="Ejemplo: Bugambilias" autocomplete="organization" />
               <div style="margin-top: 16px">
+                <label class="flabel" for="encargadoNombre">Su nombre (quien hace el arreglo)</label>
+                <input type="text" id="encargadoNombre" placeholder="Ejemplo: Juan Pérez" autocomplete="name" />
+              </div>
+              <div style="margin-top: 16px">
+                <label class="flabel" for="encargadoWhats">Su WhatsApp (quien hace el arreglo)</label>
+                <input type="tel" id="encargadoWhats" placeholder="Ejemplo: 55 1234 5678" autocomplete="tel" inputmode="tel" />
+                <p class="campo-ayuda">Para poder avisarle si el orador confirma o si hay algún cambio.</p>
+              </div>
+              <div style="margin-top: 16px">
                 <label class="flabel" for="horarioSuReunion">Día y hora de su reunión</label>
                 <input type="text" id="horarioSuReunion" placeholder="Ejemplo: domingos a las 10:00 de la mañana" />
               </div>
@@ -566,10 +575,10 @@
         20270313: "Discurso especial"
       };
       var FECHAS_OCUPADAS_ORADOR = {
-        lucio: { 20270227: "Ya tiene una salida ese día" },
+        lucio: {},
         ezequiel: { 20270220: "Ya tiene una salida ese día" },
         daniel: { 20270306: "Ya tiene una salida ese día" },
-        alejandro: { 20270313: "Ya tiene una salida ese día" },
+        alejandro: {},
         edgar: {}
       };
       function motivoBloqueo(id, clave) {
@@ -945,6 +954,8 @@
 
       /* ---------- Enviar ---------- */
       document.getElementById("cong").addEventListener("input", function () { this.classList.remove("falta"); });
+      document.getElementById("encargadoNombre").addEventListener("input", function () { this.classList.remove("falta"); });
+      document.getElementById("encargadoWhats").addEventListener("input", function () { this.classList.remove("falta"); });
       document.getElementById("horarioSuReunion").addEventListener("input", function () { this.classList.remove("falta"); });
       document.getElementById("ubicacionCong").addEventListener("input", function () { this.classList.remove("falta"); });
 
@@ -954,9 +965,11 @@
       // servidor solo toma un orador y una fecha por mensaje.
       var CEREBRO_URL = "https://script.google.com/macros/s/AKfycbwdhRKZtcQePzd3_4ONzhNjHFF7Wq_MpmN4AH95ux3ke3V3H-al_vCA66dxZo4EUU__1A/exec";
 
-      function mensajeHoja(cong, horarioTxt, ubicacionTxt, env) {
+      function mensajeHoja(cong, encargadoNombre, encargadoWhats, horarioTxt, ubicacionTxt, env) {
         return [
           "Congregación: " + cong,
+          "Encargado del arreglo: " + encargadoNombre,
+          "WhatsApp del encargado: " + encargadoWhats,
           "Horario de su reunión: " + horarioTxt,
           "Ubicación: " + ubicacionTxt,
           "Orador: " + env.o.nombre,
@@ -979,6 +992,11 @@
         var aviso = document.getElementById("avisoFinal");
         var congInput = document.getElementById("cong");
         var cong = congInput.value.trim();
+        var encargadoNombreInput = document.getElementById("encargadoNombre");
+        var encargadoNombre = encargadoNombreInput.value.trim();
+        var encargadoWhatsInput = document.getElementById("encargadoWhats");
+        var encargadoWhats = encargadoWhatsInput.value.trim();
+        var encargadoWhatsDigitos = encargadoWhats.replace(/\D/g, "");
         var horarioInput = document.getElementById("horarioSuReunion");
         var horarioTxt = horarioInput.value.trim();
         var ubicacionInput = document.getElementById("ubicacionCong");
@@ -988,6 +1006,8 @@
         var faltan = [];
         var primerIncompleto = null;
         if (!cong) faltan.push("el nombre de su congregación");
+        if (!encargadoNombre) faltan.push("su nombre (quien hace el arreglo)");
+        if (encargadoWhatsDigitos.length < 10) faltan.push("su WhatsApp (quien hace el arreglo), con 10 dígitos");
         if (!horarioTxt) faltan.push("el día y hora de su reunión");
         if (!ubicacionTxt) faltan.push("la ubicación de su congregación");
         // Para enviar basta al menos un orador completo (con su discurso y
@@ -1022,6 +1042,8 @@
           }
         }
         congInput.classList.toggle("falta", !cong);
+        encargadoNombreInput.classList.toggle("falta", !encargadoNombre);
+        encargadoWhatsInput.classList.toggle("falta", encargadoWhatsDigitos.length < 10);
         horarioInput.classList.toggle("falta", !horarioTxt);
         ubicacionInput.classList.toggle("falta", !ubicacionTxt);
         if (faltan.length) {
@@ -1036,6 +1058,8 @@
 
         var lineas = [
           "Congregación: " + cong,
+          "Encargado del arreglo: " + encargadoNombre,
+          "WhatsApp del encargado: " + encargadoWhats,
           "Horario de su reunión: " + horarioTxt,
           "Ubicación: " + ubicacionTxt
         ];
@@ -1074,7 +1098,7 @@
         var cadena = Promise.resolve();
         envios.forEach(function (env) {
           cadena = cadena.then(function () {
-            return guardarSalidaHoja(mensajeHoja(cong, horarioTxt, ubicacionTxt, env)).then(function (r) {
+            return guardarSalidaHoja(mensajeHoja(cong, encargadoNombre, encargadoWhats, horarioTxt, ubicacionTxt, env)).then(function (r) {
               resultados.push({ env: env, ok: r.ok, reason: r.reason });
               aviso.innerHTML = "<strong>Guardando en la hoja…</strong> " + resultados.length + " de " + envios.length + " salida(s). Esto puede tardar unos segundos por salida.";
             });
