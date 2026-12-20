@@ -249,6 +249,7 @@
       button.cal-dia.fds { background: #fdf6e3; border-color: #e8d9ae; font-weight: 800; }
       button.cal-dia.sel { background: var(--gold); border-color: var(--gold); color: #1c1503; }
       .cal-dia:disabled { color: #b6bfcc; background: transparent; border-color: transparent; font-weight: 500; cursor: default; }
+      button.cal-dia.bloqueado { color: #9aa5b5; background: #eef1f5; border-color: #dde3ec; text-decoration: line-through; cursor: not-allowed; }
       .cal-dia.vacio { visibility: hidden; }
       .cal-elegidas { margin: 12px 0 0; font-size: 14px; font-weight: 600; color: #46536b; min-height: 1.3em; }
       .cal-acciones { display: flex; gap: 8px; margin-top: 14px; }
@@ -491,7 +492,7 @@
             "<fieldset><legend>Seleccione el discurso</legend>" + discos + "</fieldset>" +
             '<div class="fecha-zona"><label class="flabel" for="fecha-' + o.id + '">Fecha de la visita</label>' +
             '<input type="text" class="fecha-input" id="fecha-' + o.id + '" data-orador="' + o.id + '" placeholder="Toque aquí para abrir el calendario" autocomplete="off" readonly />' +
-            '<p class="fecha-ayuda">Toque el campo y elija en el calendario el sábado o el domingo de la visita. Puede tocar varios días: se agregan en el campo separados por comas.</p></div>' +
+            '<p class="fecha-ayuda">Toque el campo y elija en el calendario el sábado o el domingo de la visita. Puede tocar varios días: se agregan en el campo separados por comas. Los días tachados en gris no están disponibles.</p></div>' +
           "</div>";
         cont.appendChild(card);
       });
@@ -520,6 +521,35 @@
       var DIAS_NOM = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
       var fechasSel = {}; // id de orador -> { claveFecha: true }
       ORADORES.forEach(function (o) { fechasSel[o.id] = {}; });
+
+      /* Fechas no disponibles (actualizado el 20 dic 2026).
+         Clave = año*10000 + mes*100 + día. Solo sábados y domingos:
+         el calendario no ofrece días entre semana.
+         FECHAS_BLOQUEADAS: compromisos de la congregación, bloquean a
+         todos los oradores. FECHAS_OCUPADAS_ORADOR: salidas ya anotadas
+         en la hoja Salidas; solo bloquean a ese orador (la misma fecha
+         con otro orador no es conflicto). */
+      var FECHAS_BLOQUEADAS = {
+        20270130: "Visita del superintendente",
+        20270131: "Visita del superintendente",
+        20270206: "Escuela del Ministerio del Reino",
+        20270207: "Escuela del Ministerio del Reino",
+        20270213: "Reunión especial",
+        20270227: "Asamblea de circuito",
+        20270313: "Discurso especial"
+      };
+      var FECHAS_OCUPADAS_ORADOR = {
+        lucio: { 20270227: "Ya tiene una salida ese día" },
+        ezequiel: { 20270220: "Ya tiene una salida ese día" },
+        daniel: { 20270306: "Ya tiene una salida ese día" },
+        alejandro: { 20270313: "Ya tiene una salida ese día" },
+        edgar: {}
+      };
+      function motivoBloqueo(id, clave) {
+        if (FECHAS_BLOQUEADAS[clave]) return FECHAS_BLOQUEADAS[clave];
+        var propias = FECHAS_OCUPADAS_ORADOR[id] || {};
+        return propias[clave] || "";
+      }
 
       function claveFecha(a, m, d) { return a * 10000 + (m + 1) * 100 + d; }
       function fechaLargaTxt(a, m, d) {
@@ -591,14 +621,16 @@
             var sem = fecha.getDay();
             var esFds = sem === 0 || sem === 6; // sábado o domingo
             var clave = claveFecha(calAnio, calMes, dia);
-            var tocable = esFds && fecha >= hoy;
-            var elegido = !!fechasSel[calOrador][clave];
+            var motivo = motivoBloqueo(calOrador, clave);
+            var tocable = esFds && fecha >= hoy && !motivo;
+            var elegido = !!fechasSel[calOrador][clave] && !motivo;
             var b = document.createElement("button");
             b.type = "button";
-            b.className = "cal-dia" + (esFds ? " fds" : "") + (elegido ? " sel" : "");
+            b.className = "cal-dia" + (esFds ? " fds" : "") + (elegido ? " sel" : "") + (motivo ? " bloqueado" : "");
             b.textContent = dia;
             b.setAttribute("aria-pressed", elegido ? "true" : "false");
-            b.setAttribute("aria-label", fechaLargaTxt(calAnio, calMes, dia));
+            b.setAttribute("aria-label", fechaLargaTxt(calAnio, calMes, dia) + (motivo ? " — no disponible: " + motivo : ""));
+            if (motivo) b.title = "No disponible: " + motivo;
             if (!tocable) {
               b.disabled = true;
             } else {
