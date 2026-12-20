@@ -249,8 +249,14 @@
       button.cal-dia.fds { background: #fdf6e3; border-color: #e8d9ae; font-weight: 800; }
       button.cal-dia.sel { background: var(--gold); border-color: var(--gold); color: #1c1503; }
       .cal-dia:disabled { color: #b6bfcc; background: transparent; border-color: transparent; font-weight: 500; cursor: default; }
-      button.cal-dia.bloqueado { color: #9aa5b5; background: #eef1f5; border-color: #dde3ec; text-decoration: line-through; cursor: not-allowed; }
+      button.cal-dia.bloqueado { color: #9aa5b5; background: #eef1f5; border-color: #dde3ec; text-decoration: line-through; cursor: pointer; }
+      button.cal-dia.bloqueado:focus-visible { outline: 3px solid rgba(185, 138, 47, 0.5); outline-offset: 1px; }
       .cal-dia.vacio { visibility: hidden; }
+      .cal-notita {
+        margin: 12px 0 0; padding: 10px 12px;
+        background: #fdf6e3; border: 1.5px solid #e8d9ae; border-radius: 10px;
+        font-size: 14.5px; font-weight: 700; color: #5c4a12; line-height: 1.4;
+      }
       .cal-elegidas { margin: 12px 0 0; font-size: 14px; font-weight: 600; color: #46536b; min-height: 1.3em; }
       .cal-acciones { display: flex; gap: 8px; margin-top: 14px; }
       .btn-cal-listo {
@@ -388,6 +394,7 @@
           </div>
           <div class="cal-semana" aria-hidden="true"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span class="fds">S</span><span class="fds">D</span></div>
           <div class="cal-grid" id="calGrid"></div>
+          <p class="cal-notita" id="calNotita" role="status" aria-live="polite" hidden></p>
           <p class="cal-elegidas" id="calElegidas"></p>
           <div class="cal-acciones">
             <button type="button" class="btn-cal-borrar" id="calBorrar">Borrar fechas</button>
@@ -492,7 +499,7 @@
             "<fieldset><legend>Seleccione el discurso</legend>" + discos + "</fieldset>" +
             '<div class="fecha-zona"><label class="flabel" for="fecha-' + o.id + '">Fecha de la visita</label>' +
             '<input type="text" class="fecha-input" id="fecha-' + o.id + '" data-orador="' + o.id + '" placeholder="Toque aquí para abrir el calendario" autocomplete="off" readonly />' +
-            '<p class="fecha-ayuda">Toque el campo y elija en el calendario el sábado o el domingo de la visita. Puede tocar varios días: se agregan en el campo separados por comas. Los días tachados en gris no están disponibles.</p></div>' +
+            '<p class="fecha-ayuda">Toque el campo y elija en el calendario el sábado o el domingo de la visita. Puede tocar varios días: se agregan en el campo separados por comas. Los días tachados en gris no están disponibles; tóquelos para ver el motivo.</p></div>' +
           "</div>";
         cont.appendChild(card);
       });
@@ -548,7 +555,10 @@
       function motivoBloqueo(id, clave) {
         if (FECHAS_BLOQUEADAS[clave]) return FECHAS_BLOQUEADAS[clave];
         var propias = FECHAS_OCUPADAS_ORADOR[id] || {};
-        return propias[clave] || "";
+        if (!propias[clave]) return "";
+        var nombre = "";
+        ORADORES.forEach(function (o) { if (o.id === id) nombre = o.nombre; });
+        return (nombre ? nombre + " ya" : "Ya") + " tiene una salida ese día";
       }
 
       function claveFecha(a, m, d) { return a * 10000 + (m + 1) * 100 + d; }
@@ -577,6 +587,7 @@
       var calSelMes = document.getElementById("calMesSel");
       var calTitulo = document.getElementById("calTitulo");
       var calElegidas = document.getElementById("calElegidas");
+      var calNotita = document.getElementById("calNotita");
       var calBtnPrev = document.getElementById("calPrev");
       var calBtnNext = document.getElementById("calNext");
       var calOrador = null;
@@ -599,7 +610,18 @@
         return true;
       }
 
+      function ocultarNotita() {
+        calNotita.hidden = true;
+        calNotita.textContent = "";
+      }
+      function mostrarNotita(a, m, d, motivo) {
+        var fechaTxt = fechaLargaTxt(a, m, d);
+        calNotita.textContent = fechaTxt.charAt(0).toUpperCase() + fechaTxt.slice(1) + ": no disponible — " + motivo + ".";
+        calNotita.hidden = false;
+      }
+
       function pintarCalendario() {
+        ocultarNotita();
         calSelMes.value = calAnio + "-" + calMes;
         var pM = (calMes + 11) % 12, pA = calMes === 0 ? calAnio - 1 : calAnio;
         var nM = (calMes + 1) % 12, nA = calMes === 11 ? calAnio + 1 : calAnio;
@@ -631,7 +653,15 @@
             b.setAttribute("aria-pressed", elegido ? "true" : "false");
             b.setAttribute("aria-label", fechaLargaTxt(calAnio, calMes, dia) + (motivo ? " — no disponible: " + motivo : ""));
             if (motivo) b.title = "No disponible: " + motivo;
-            if (!tocable) {
+            if (motivo && esFds && fecha >= hoy) {
+              // Bloqueado pero tocable: no se puede elegir, y al tocarlo
+              // se abre la notita visible con el motivo (en el teléfono
+              // el tooltip no se ve).
+              b.setAttribute("aria-disabled", "true");
+              b.addEventListener("click", function () {
+                mostrarNotita(calAnio, calMes, dia, motivo);
+              });
+            } else if (!tocable) {
               b.disabled = true;
             } else {
               b.addEventListener("click", function () {
