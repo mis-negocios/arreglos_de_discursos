@@ -156,8 +156,12 @@
         font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
       }
       .ocard .body { padding: 18px; display: flex; flex-direction: column; gap: 14px; flex: 1; }
-      .ocard .cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-      .ocard h3 { margin: 0; font-size: 20px; font-weight: 800; }
+      .ocard .cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%; text-align: left; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+      .ocard .flecha { margin-left: auto; font-size: 22px; font-weight: 800; color: var(--gold); transition: transform .2s; }
+      .ocard.abierta .flecha { transform: rotate(180deg); }
+      .ocard .detalle { display: none; flex-direction: column; gap: 14px; }
+      .ocard.abierta .detalle { display: flex; }
+      .ocard h3 { margin: 0; font-size: 15px; font-weight: 700; }
       .elegido-badge {
         display: none;
         background: var(--gold); color: #1c1503;
@@ -485,6 +489,8 @@
          En cada tarjeta se elige el discurso tocándolo (tocarlo de nuevo lo
          quita) y la fecha de la visita de ese orador se elige en el
          calendario que se abre al tocar el campo de fecha. */
+      // Por el momento, sin Alejandro Martínez ni Edgar López (20 dic 2026).
+      ORADORES = ORADORES.filter(function (o) { return o.id !== "alejandro" && o.id !== "edgar"; });
       var cont = document.getElementById("cards");
 
       ORADORES.forEach(function (o) {
@@ -500,12 +506,14 @@
 
         card.innerHTML =
           '<div class="body">' +
-            '<div class="cab"><button type="button" class="foto-btn" data-foto="' + o.foto + '" data-nombre="' + o.nombre + '" data-alt="' + o.alt + '" aria-label="Ver más grande la fotografía de ' + o.nombre + '"><img class="foto-orador" src="' + o.foto + '" alt="' + o.alt + '" /></button><h3>' + o.nombre + '</h3><span class="elegido-badge">✓ Orador elegido</span></div>' +
-            '<div><a class="btn-mini wa" target="_blank" rel="noopener" href="https://wa.me/52' + o.tel + '">WhatsApp del orador</a></div>' +
+            '<button type="button" class="cab" data-desplegar="' + o.id + '" aria-expanded="false" aria-label="Desplegar información de ' + o.nombre + '"><img class="foto-orador" src="' + o.foto + '" alt="' + o.alt + '" /><h3>' + o.nombre + '</h3><span class="elegido-badge">✓ Orador elegido</span><span class="flecha" aria-hidden="true">▾</span></button>' +
+            '<div class="detalle">' +
+            '<div class="wa-zona" id="wa-' + o.id + '"><p class="wa-notita" style="margin:0;font-size:13px;color:#5b6b80">El WhatsApp del orador aparecerá después de elegir una fecha.</p><a class="btn-mini wa" hidden target="_blank" rel="noopener" href="https://wa.me/52' + o.tel + '">WhatsApp del orador</a></div>' +
             "<fieldset><legend>Seleccione el discurso</legend>" + discos + "</fieldset>" +
             '<div class="fecha-zona"><label class="flabel" for="fecha-' + o.id + '">Fecha de la visita</label>' +
             '<input type="text" class="fecha-input" id="fecha-' + o.id + '" data-orador="' + o.id + '" placeholder="Toque aquí para abrir el calendario" autocomplete="off" readonly />' +
             '<p class="fecha-ayuda">Toque el campo y elija en el calendario el sábado o el domingo de la visita. Solo una fecha por orador; si se equivoca, use «Borrar fechas» para elegir otra. Los días tachados en gris no están disponibles; tóquelos para ver el motivo.</p></div>' +
+            "</div>" +
           "</div>";
         cont.appendChild(card);
       });
@@ -701,6 +709,12 @@
         if (input) {
           input.value = fechasTexto[id];
           if (textos.length) input.classList.remove("falta");
+        }
+        // El WhatsApp del orador se ve solo después de elegir su fecha.
+        var wa = document.getElementById("wa-" + id);
+        if (wa) {
+          wa.querySelector(".wa-notita").hidden = !!textos.length;
+          wa.querySelector(".btn-mini.wa").hidden = !textos.length;
         }
       }
 
@@ -911,8 +925,14 @@
       cont.addEventListener("click", function (e) {
         var fechaInp = e.target.closest(".fecha-input");
         if (fechaInp) { abrirCalendario(fechaInp.dataset.orador); return; }
-        var fotoBtn = e.target.closest(".foto-btn");
-        if (fotoBtn) { abrirVisor(fotoBtn); return; }
+        var cab = e.target.closest("[data-desplegar]");
+        if (cab) {
+          var tarjeta = document.getElementById("card-" + cab.dataset.desplegar);
+          var abrir = !tarjeta.classList.contains("abierta");
+          cont.querySelectorAll(".ocard.abierta").forEach(function (c) { c.classList.remove("abierta"); c.querySelector("[data-desplegar]").setAttribute("aria-expanded", "false"); });
+          if (abrir) { tarjeta.classList.add("abierta"); cab.setAttribute("aria-expanded", "true"); }
+          return;
+        }
         var btn = e.target.closest(".disco");
         if (btn) {
           var id = btn.dataset.orador;
