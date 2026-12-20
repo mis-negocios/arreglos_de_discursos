@@ -251,6 +251,11 @@
       .cal-dia:disabled { color: #b6bfcc; background: transparent; border-color: transparent; font-weight: 500; cursor: default; }
       button.cal-dia.bloqueado { color: #9aa5b5; background: #eef1f5; border-color: #dde3ec; text-decoration: line-through; cursor: pointer; }
       button.cal-dia.bloqueado:focus-visible { outline: 3px solid rgba(185, 138, 47, 0.5); outline-offset: 1px; }
+      /* Ya hay una fecha elegida para este orador: las demás van en gris
+         (sin tachar, para no confundirlas con los bloqueos) hasta que se
+         quite la elegida o se toque «Borrar fechas». */
+      button.cal-dia.otra-fecha { color: #9aa5b5; background: #eef1f5; border-color: #dde3ec; font-weight: 600; cursor: pointer; }
+      button.cal-dia.otra-fecha:focus-visible { outline: 3px solid rgba(185, 138, 47, 0.5); outline-offset: 1px; }
       .cal-dia.vacio { visibility: hidden; }
       .cal-notita {
         margin: 12px 0 0; padding: 10px 12px;
@@ -411,8 +416,9 @@
 
       // La fecha de cada visita la elige el encargado tocando el campo de
       // fecha de la tarjeta: se abre un calendario del mes (con selector de
-      // mes arriba) y ahí toca el sábado o el domingo de la visita; puede
-      // tocar varios días y se agregan al campo separados por comas.
+      // mes arriba) y ahí toca el sábado o el domingo de la visita. Solo
+      // una fecha por orador: al elegirla, las demás se ponen en gris;
+      // para cambiarla se toca la misma fecha o «Borrar fechas».
 
       // Oradores y discursos según las tarjetas de la carpeta «Arreglos de Discursos».
       var ORADORES = [
@@ -499,7 +505,7 @@
             "<fieldset><legend>Seleccione el discurso</legend>" + discos + "</fieldset>" +
             '<div class="fecha-zona"><label class="flabel" for="fecha-' + o.id + '">Fecha de la visita</label>' +
             '<input type="text" class="fecha-input" id="fecha-' + o.id + '" data-orador="' + o.id + '" placeholder="Toque aquí para abrir el calendario" autocomplete="off" readonly />' +
-            '<p class="fecha-ayuda">Toque el campo y elija en el calendario el sábado o el domingo de la visita. Puede tocar varios días: se agregan en el campo separados por comas. Los días tachados en gris no están disponibles; tóquelos para ver el motivo.</p></div>' +
+            '<p class="fecha-ayuda">Toque el campo y elija en el calendario el sábado o el domingo de la visita. Solo una fecha por orador; si se equivoca, use «Borrar fechas» para elegir otra. Los días tachados en gris no están disponibles; tóquelos para ver el motivo.</p></div>' +
           "</div>";
         cont.appendChild(card);
       });
@@ -522,8 +528,12 @@
          Al tocar el campo de fecha de una tarjeta se abre el calendario del
          mes, con toda la semana a la vista y un selector de mes arriba
          (por ejemplo, «Enero de 2027»). Solo se pueden tocar los sábados y
-         los domingos; cada día tocado se agrega al campo de ese orador,
-         separado por comas, y tocarlo de nuevo lo quita. */
+         los domingos, y solo UNA fecha por orador: al elegirla, las demás
+         fechas de ese orador se ponen en gris y no se pueden elegir. Para
+         corregir, tocar la misma fecha elegida la quita, y «Borrar
+         fechas» limpia la selección; en ambos casos las demás fechas se
+         vuelven a habilitar (los bloqueos de compromisos y salidas ya
+         anotadas siguen en gris tachados con su notita). */
       var MESES_NOM = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
       var DIAS_NOM = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
       var fechasSel = {}; // id de orador -> { claveFecha: true }
@@ -740,6 +750,14 @@
         calBtnPrev.disabled = !calEnRango(pA, pM);
         calBtnNext.disabled = !calEnRango(nA, nM);
         calGrid.innerHTML = "";
+        // Una sola fecha por orador: si este orador ya tiene una fecha
+        // elegida y vigente, las demás van en gris. Si la lectura en vivo
+        // quitó la elegida por ocupada, aquí ya no cuenta y las demás se
+        // rehabilitan solas al repintar.
+        var hayElegida = false;
+        Object.keys(fechasSel[calOrador] || {}).forEach(function (c) {
+          if (!motivoBloqueo(calOrador, Number(c))) hayElegida = true;
+        });
         var huecos = (new Date(calAnio, calMes, 1).getDay() + 6) % 7; // la semana empieza en lunes
         var diasMes = new Date(calAnio, calMes + 1, 0).getDate();
         var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
@@ -758,12 +776,14 @@
             var motivo = motivoBloqueo(calOrador, clave);
             var tocable = esFds && fecha >= hoy && !motivo;
             var elegido = !!fechasSel[calOrador][clave] && !motivo;
+            // Ya eligió una fecha para este orador: las demás, en gris.
+            var otraFecha = hayElegida && !elegido && tocable;
             var b = document.createElement("button");
             b.type = "button";
-            b.className = "cal-dia" + (esFds ? " fds" : "") + (elegido ? " sel" : "") + (motivo ? " bloqueado" : "");
+            b.className = "cal-dia" + (esFds ? " fds" : "") + (elegido ? " sel" : "") + (motivo ? " bloqueado" : "") + (otraFecha ? " otra-fecha" : "");
             b.textContent = dia;
             b.setAttribute("aria-pressed", elegido ? "true" : "false");
-            b.setAttribute("aria-label", fechaLargaTxt(calAnio, calMes, dia) + (motivo ? " — no disponible: " + motivo : ""));
+            b.setAttribute("aria-label", fechaLargaTxt(calAnio, calMes, dia) + (motivo ? " — no disponible: " + motivo : otraFecha ? " — ya eligió una fecha para este orador; use Borrar fechas para cambiarla" : ""));
             if (motivo) b.title = "No disponible: " + motivo;
             if (motivo && esFds && fecha >= hoy) {
               // Bloqueado pero tocable: no se puede elegir, y al tocarlo
@@ -773,12 +793,25 @@
               b.addEventListener("click", function () {
                 mostrarNotita(calAnio, calMes, dia, motivo);
               });
+            } else if (otraFecha) {
+              // En gris porque ya hay una fecha elegida: no se elige, y
+              // al tocarla la notita dice cómo corregir con Borrar fechas.
+              b.setAttribute("aria-disabled", "true");
+              b.addEventListener("click", function () {
+                mostrarNotita(calAnio, calMes, dia, "ya eligió una fecha para este orador; toque «Borrar fechas» para poder elegir otra");
+              });
             } else if (!tocable) {
               b.disabled = true;
             } else {
               b.addEventListener("click", function () {
-                if (fechasSel[calOrador][clave]) delete fechasSel[calOrador][clave];
-                else fechasSel[calOrador][clave] = true;
+                if (fechasSel[calOrador][clave]) {
+                  // Tocar la misma fecha la quita y rehabilita las demás.
+                  delete fechasSel[calOrador][clave];
+                } else {
+                  // Una sola fecha por orador, pase lo que pase.
+                  fechasSel[calOrador] = {};
+                  fechasSel[calOrador][clave] = true;
+                }
                 sincronizarFecha(calOrador);
                 pintarCalendario();
               });
@@ -787,8 +820,8 @@
           })(d);
         }
         calElegidas.textContent = fechasTexto[calOrador]
-          ? "Elegidas: " + fechasTexto[calOrador] + "."
-          : "Toque un sábado o un domingo para elegirlo. Puede elegir varios días.";
+          ? "Elegida: " + fechasTexto[calOrador] + ". Solo una fecha por orador; use «Borrar fechas» para cambiarla."
+          : "Toque un sábado o un domingo para elegirlo. Solo una fecha por orador.";
       }
 
       function abrirCalendario(id) {
