@@ -13,10 +13,16 @@ button{border:0;background:#2e75b6;color:#fff;border-radius:999px;padding:9px 16
 .day{min-height:82px;border-right:1px solid #d7e0ec;border-bottom:1px solid #d7e0ec;padding:5px;cursor:pointer;position:relative}
 .day.fin{background:#fff3d6}.day.otro{background:#f2f2f2;color:#aaa}.day.sel{outline:3px solid #c9a227;outline-offset:-3px}
 .num{text-align:right;font-weight:600;font-size:12px;color:#5b6b80}.compromiso{margin-top:4px;text-align:center;font-size:10px;font-weight:700;background:#f8d7da;color:#842029;border-radius:6px;padding:2px}.nombre.conflicto{background:#f8d7da;color:#842029;border:1px solid #e57373}.nombre{margin-top:8px;text-align:center;font-weight:700;font-size:14px;background:#ddebf7;border-radius:8px;padding:4px 2px}
-#ficha{margin-top:14px;background:#fff;border-radius:14px;box-shadow:0 4px 18px #0002;overflow:hidden;display:none}
-#ficha .top{background:#17365d;color:#fff;padding:8px 12px;border-bottom:4px solid #c9a227;display:flex;justify-content:space-between;align-items:center;gap:10px}
-#f-foto{width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid #c9a227;flex:none}
-#ficha h2{margin:0;font-size:17px}#ficha .fecha{opacity:.9;margin-top:1px;font-size:12px}
+#fichas{margin-top:14px}
+.ficha{background:#fff;border-radius:14px;box-shadow:0 4px 18px #0002;overflow:hidden;margin-bottom:10px}
+.ficha.mini{cursor:pointer}
+.ficha.mini .top{padding:6px 12px}
+.ficha.mini h2{font-size:15px}
+.ficha .mini-datos{padding:6px 12px 8px;font-size:13px;color:#5b6b80}
+.ficha .mini-datos b{color:#17365d}
+.ficha .top{background:#17365d;color:#fff;padding:8px 12px;border-bottom:4px solid #c9a227;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.f-foto{width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid #c9a227;flex:none}
+.ficha h2{margin:0;font-size:17px}.ficha .fecha{opacity:.9;margin-top:1px;font-size:12px}
 .datos{padding:2px 12px 8px;font-size:13px}.fila{display:flex;justify-content:space-between;gap:14px;padding:5px 0;border-bottom:1px solid #e5ebf3}
 .fila span{color:#5b6b80}.fila b{text-align:right}
 @media(max-width:560px){.day{min-height:56px;padding:3px}.nombre{font-size:12px;margin-top:4px}.dow{font-size:11px;padding:5px 2px}header h1{font-size:16px}}
@@ -24,21 +30,7 @@ button{border:0;background:#2e75b6;color:#fff;border-radius:999px;padding:9px 16
 <header><h1>Calendario de Salidas</h1></header>
 <div class="nav"><div id="mes"></div><div class="meses" id="meses"></div></div>
 <div class="grid" id="grid"></div>
-<section id="ficha"><div class="top"><div><h2 id="f-orador"></h2><div class="fecha" id="f-fecha"></div></div><img id="f-foto" alt=""></div>
-<div class="datos">
-<div class="fila"><span>Congregación</span><b id="f-cong"></b></div>
-<div class="fila"><span>Bosquejo</span><b id="f-disc"></b></div>
-<div class="fila"><span>Título</span><b id="f-titulo"></b></div>
-<div class="fila"><span>Canción</span><b id="f-cancion"></b></div>
-<div class="fila"><span>Día y hora</span><b id="f-hora"></b></div>
-<div class="fila"><span>Ubicación</span><b id="f-ubi"></b></div>
-<div class="fila"><span>Confirmado</span><b id="f-conf"></b></div>
-<div class="fila" id="fila-conflicto" style="display:none;color:#842029"><span>Conflicto</span><b id="f-conflicto"></b></div>
-<div id="confirmar" style="display:none;padding:8px 12px 12px">
-<label style="font-size:13px">Canción <input id="in-cancion" inputmode="numeric" style="width:70px;padding:6px;border:1px solid #b8c4d4;border-radius:8px"></label>
-<button id="btn-confirmar" style="padding:7px 14px;font-size:14px">Confirmar</button>
-<div id="conf-msg" style="font-size:12px;margin-top:6px;color:#5b6b80"></div></div>
-</div></section>
+<div id="fichas"></div>
 </div>
 <script>
 let salidas={"2027-02-20": [{"orador": "Ezequiel Quiroz", "cong": "Magnolias San Pablo", "disc": "174", "titulo": "¿Quién será digno de entrar en el nuevo mundo de Dios?", "cancion": "", "hora": "Sábado, 7:00 p. m.", "ubi": "https://www.google.com/maps/search/?api=1&query=19.658574,-99.079072", "conf": ""}], "2027-03-06": [{"orador": "Daniel Morales", "cong": "Magnolias San Pablo", "disc": "91", "titulo": "La presencia y la gobernación del Mesías", "cancion": "", "hora": "Sábado, 7:00 p. m.", "ubi": "https://www.google.com/maps/search/?api=1&query=19.658574,-99.079072", "conf": "Sí"}]};
@@ -58,43 +50,115 @@ function pintar(){
  for(let i=0;i<semanas*7;i++){let d=new Date(inicio);d.setDate(inicio.getDate()+i);let k=clave(d);let s=salidas[k];
   let div=document.createElement('div');div.className='day'+(i%7>4?' fin':'')+(d.getMonth()!==mes?' otro':'');
   div.innerHTML=(d.getMonth()===mes?'<div class="num">'+d.getDate()+'</div>'+(s?s.map(x=>'<div class="nombre'+(x.conflicto?' conflicto':'')+'">'+x.orador.split(' ')[0]+(x.conflicto?'<br><small>en conflicto</small>':'')+'</div>').join(''):'')+(compromisos[k]?'<div class="compromiso">'+compromisos[k].split(' — ')[0]+'</div>':''):'');
-  div.onclick=()=>{document.querySelectorAll('.day.sel').forEach(e=>e.classList.remove('sel'));div.classList.add('sel');mostrar(d,s)};
+  div.dataset.clave=k;div.onclick=()=>tocarDia(d);
   grid.appendChild(div);}
 }
-function mostrar(d,s){
- const f=document.getElementById('ficha');f.style.display='block';
- document.getElementById('f-fecha').textContent=diasLargos[(d.getDay()+6)%7]+' '+d.getDate()+' de '+meses[d.getMonth()]+' de '+d.getFullYear();
- if(s){s=s[0];document.getElementById('f-orador').textContent=s.orador;var fo=document.getElementById('f-foto');fo.src=FOTOS[s.orador.split(' ')[0]]||'';fo.style.display=fo.src?'block':'none';
-  document.getElementById('f-cong').textContent=s.cong;document.getElementById('f-disc').textContent=s.disc;
-  document.getElementById('f-titulo').textContent=s.titulo||'—';document.getElementById('f-cancion').textContent=s.cancion||'—';document.getElementById('f-conf').textContent=s.conf||'—';document.getElementById('fila-conflicto').style.display=s.conflicto?'flex':'none';document.getElementById('f-conflicto').textContent=s.conflicto||'';
-  document.getElementById('f-hora').textContent=s.hora;
-  var ubi=document.getElementById('f-ubi');var m=(s.ubi||'').match(/https?:\/\/\S+/);
-  if(m){var txt=s.ubi.replace(m[0],'').trim();ubi.innerHTML=(txt?txt+'<br>':'')+'<a href="'+m[0]+'" target="_blank">Ver ubicación</a>';}
-  else ubi.textContent=s.ubi||'—';}
- else{document.getElementById('f-foto').style.display='none';document.getElementById('f-orador').textContent='Sin salida';
-  ['f-cong','f-disc','f-titulo','f-cancion','f-hora','f-ubi','f-conf'].forEach(id=>document.getElementById(id).textContent='—');}
- var mio=new URLSearchParams(location.search).get('orador');
- var caja=document.getElementById('confirmar');
- if(s&&mio&&s.orador.toLowerCase().indexOf(mio.toLowerCase())===0){caja.style.display='block';
-  document.getElementById('in-cancion').value=s.cancion||'';
-  document.getElementById('btn-confirmar').onclick=function(){
-   var can=document.getElementById('in-cancion').value.trim();
-   if(!ESCRITURA_URL){document.getElementById('conf-msg').textContent='Versión de prueba: todavía no se envía. Al conectar la escritura, aquí se guarda la canción y la confirmación con fecha.';return}
-   var q='?action=salidaConfirmar&fecha='+encodeURIComponent(clave(d))+'&orador='+encodeURIComponent(s.orador)+'&cancion='+encodeURIComponent(can);
-   fetch(ESCRITURA_URL+q).then(function(r){return r.json()}).then(function(r){
-     document.getElementById('conf-msg').textContent=(r&&r.ok)?'Confirmado. Gracias.':'No se pudo guardar; inténtelo de nuevo.';
-     if(r&&r.ok){document.getElementById('f-conf').textContent='Sí';if(can)document.getElementById('f-cancion').textContent=can;}})
-    .catch(function(){document.getElementById('conf-msg').textContent='No se pudo enviar; inténtelo de nuevo.';});};}
- else caja.style.display='none';
- f.scrollIntoView({behavior:'smooth',block:'nearest'});
+/* Tarjetas del día (diseño de Edy, 21 dic 2026): al tocar un día con
+   2+ salidas se abren las tarjetas chiquitas abajo; al tocar una se
+   amplía a todo lo ancho arriba y las demás siguen chiquitas abajo;
+   tocar otra chiquita la expande y achica la anterior; tocar el
+   calendario otra vez (el mismo día) cierra ambas. Día de una sola
+   salida: se muestra expandida como antes. */
+let diaAbierto=null, expandida=null;
+function cerrarFichas(){diaAbierto=null;expandida=null;document.getElementById('fichas').innerHTML='';
+ document.querySelectorAll('.day.sel').forEach(e=>e.classList.remove('sel'))}
+function tocarDia(d){
+ let k=clave(d);
+ if(diaAbierto===k){cerrarFichas();return}
+ diaAbierto=k;expandida=null;
+ document.querySelectorAll('.day.sel').forEach(e=>e.classList.remove('sel'));
+ let div=document.querySelector('.day[data-clave="'+k+'"]');if(div)div.classList.add('sel');
+ pintarFichas(d,true);
+}
+function filaDato(nombre,valor,esUbi){
+ let f=document.createElement('div');f.className='fila';
+ let sp=document.createElement('span');sp.textContent=nombre;
+ let b=document.createElement('b');
+ if(esUbi){let m=(valor||'').match(/https?:\/\/\S+/);
+  if(m){let txt=valor.replace(m[0],'').trim();if(txt){b.appendChild(document.createTextNode(txt));b.appendChild(document.createElement('br'))}
+   let a=document.createElement('a');a.href=m[0];a.target='_blank';a.textContent='Ver ubicación';b.appendChild(a)}
+  else b.textContent=valor||'—';}
+ else b.textContent=valor||'—';
+ f.appendChild(sp);f.appendChild(b);return f;
+}
+function tarjetaExpandida(d,s,fechaTxt){
+ let sec=document.createElement('section');sec.className='ficha';
+ let top=document.createElement('div');top.className='top';
+ let izq=document.createElement('div');
+ let h=document.createElement('h2');h.textContent=s?s.orador:'Sin salida';
+ let fe=document.createElement('div');fe.className='fecha';fe.textContent=fechaTxt;
+ izq.appendChild(h);izq.appendChild(fe);top.appendChild(izq);
+ if(s&&FOTOS[s.orador.split(' ')[0]]){let img=document.createElement('img');img.className='f-foto';img.alt='';img.src=FOTOS[s.orador.split(' ')[0]];top.appendChild(img)}
+ sec.appendChild(top);
+ let datos=document.createElement('div');datos.className='datos';
+ if(s){
+  datos.appendChild(filaDato('Congregación',s.cong));
+  datos.appendChild(filaDato('Bosquejo',s.disc));
+  datos.appendChild(filaDato('Título',s.titulo));
+  let filaCan=filaDato('Canción',s.cancion);datos.appendChild(filaCan);
+  datos.appendChild(filaDato('Día y hora',s.hora));
+  datos.appendChild(filaDato('Ubicación',s.ubi,true));
+  let filaConf=filaDato('Confirmado',s.conf);datos.appendChild(filaConf);
+  if(s.conflicto){let fc=filaDato('Conflicto',s.conflicto);fc.style.color='#842029';datos.appendChild(fc)}
+  let mio=new URLSearchParams(location.search).get('orador');
+  if(mio&&s.orador.toLowerCase().indexOf(mio.toLowerCase())===0){
+   let caja=document.createElement('div');caja.style.cssText='padding:8px 12px 12px';
+   let lab=document.createElement('label');lab.style.fontSize='13px';lab.textContent='Canción ';
+   let inp=document.createElement('input');inp.inputMode='numeric';inp.value=s.cancion||'';
+   inp.style.cssText='width:70px;padding:6px;border:1px solid #b8c4d4;border-radius:8px';
+   lab.appendChild(inp);caja.appendChild(lab);
+   let btn=document.createElement('button');btn.textContent='Confirmar';btn.style.cssText='padding:7px 14px;font-size:14px;margin-left:8px';
+   let msg=document.createElement('div');msg.style.cssText='font-size:12px;margin-top:6px;color:#5b6b80';
+   btn.onclick=function(){
+    let can=inp.value.trim();
+    let q='?action=salidaConfirmar&fecha='+encodeURIComponent(clave(d))+'&orador='+encodeURIComponent(s.orador)+'&cancion='+encodeURIComponent(can);
+    fetch(ESCRITURA_URL+q).then(function(r){return r.json()}).then(function(r){
+      msg.textContent=(r&&r.ok)?'Confirmado. Gracias.':'No se pudo guardar; inténtelo de nuevo.';
+      if(r&&r.ok){s.conf='Sí';filaConf.querySelector('b').textContent='Sí';if(can){s.cancion=can;filaCan.querySelector('b').textContent=can}}})
+     .catch(function(){msg.textContent='No se pudo enviar; inténtelo de nuevo.'});};
+   caja.appendChild(btn);caja.appendChild(msg);datos.appendChild(caja);
+  }
+ } else {
+  ['Congregación','Bosquejo','Título','Canción','Día y hora','Ubicación','Confirmado'].forEach(n=>datos.appendChild(filaDato(n,'—')));
+ }
+ sec.appendChild(datos);return sec;
+}
+function tarjetaMini(d,s,fechaTxt,idx){
+ let sec=document.createElement('section');sec.className='ficha mini';sec.title='Tocar para ampliar';
+ let top=document.createElement('div');top.className='top';
+ let izq=document.createElement('div');
+ let h=document.createElement('h2');h.textContent=s.orador;
+ let fe=document.createElement('div');fe.className='fecha';fe.textContent=fechaTxt;
+ izq.appendChild(h);izq.appendChild(fe);top.appendChild(izq);
+ if(FOTOS[s.orador.split(' ')[0]]){let img=document.createElement('img');img.className='f-foto';img.alt='';img.src=FOTOS[s.orador.split(' ')[0]];top.appendChild(img)}
+ sec.appendChild(top);
+ let md=document.createElement('div');md.className='mini-datos';
+ let b=document.createElement('b');b.textContent=s.cong||'';
+ md.appendChild(b);
+ md.appendChild(document.createTextNode(' · '+(s.hora||'')+(s.disc?' · Discurso '+s.disc:'')+' · Toque para ampliar'));
+ sec.appendChild(md);
+ sec.onclick=function(){expandida=idx;pintarFichas(d,false)};
+ return sec;
+}
+function pintarFichas(d,scroll){
+ let cont=document.getElementById('fichas');cont.innerHTML='';
+ if(!diaAbierto)return;
+ let lista=salidas[diaAbierto]||[];
+ let fechaTxt=diasLargos[(d.getDay()+6)%7]+' '+d.getDate()+' de '+meses[d.getMonth()]+' de '+d.getFullYear();
+ if(lista.length<=1){cont.appendChild(tarjetaExpandida(d,lista[0]||null,fechaTxt));}
+ else{
+  if(expandida!==null&&lista[expandida])cont.appendChild(tarjetaExpandida(d,lista[expandida],fechaTxt));
+  lista.forEach(function(s,i){if(i!==expandida)cont.appendChild(tarjetaMini(d,s,fechaTxt,i))});
+ }
+ if(scroll&&cont.firstChild)cont.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 const mesesCortos=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 const contMeses=document.getElementById('meses');
-mesesCortos.forEach((m,i)=>{let b=document.createElement('button');b.textContent=m;b.onclick=()=>{mes=i;pintar()};contMeses.appendChild(b)});
+mesesCortos.forEach((m,i)=>{let b=document.createElement('button');b.textContent=m;b.onclick=()=>{mes=i;cerrarFichas();pintar()};contMeses.appendChild(b)});
 let toqueX=null;
 grid.addEventListener('touchstart',e=>{toqueX=e.changedTouches[0].clientX},{passive:true});
 grid.addEventListener('touchend',e=>{if(toqueX===null)return;let dx=e.changedTouches[0].clientX-toqueX;toqueX=null;
- if(Math.abs(dx)<40)return;mes+=(dx<0?1:-1);if(mes>11){mes=0;anio++}if(mes<0){mes=11;anio--}pintar();},{passive:true});
+ if(Math.abs(dx)<40)return;mes+=(dx<0?1:-1);if(mes>11){mes=0;anio++}if(mes<0){mes=11;anio--}cerrarFichas();pintar();},{passive:true});
 
 const TABLA_ID='1rYumKTNbaT8q_dDhic1TQdA6dvfpkzPeWWe8vVvY9hY';
 const ESCRITURA_URL='https://script.google.com/macros/s/AKfycbwdhRKZtcQePzd3_4ONzhNjHFF7Wq_MpmN4AH95ux3ke3V3H-al_vCA66dxZo4EUU__1A/exec'; /* Cerebro: action=salidaConfirmar (punto 4) */
@@ -114,7 +178,7 @@ fetch(csvUrl('Salidas'),{cache:'no-store'}).then(r=>r.text()).then(txt=>{
  let nuevo={};rows.slice(1).forEach(r=>{if(!r[1])return;let ref=respaldo[r[1]+'|'+r[4]]||{};
   let fecha=r[0]||ref.fecha;if(!fecha)return;(nuevo[fecha]=nuevo[fecha]||[]).push(
   {orador:r[1],cong:r[2],disc:r[3]||ref.disc||'',titulo:r[4],cancion:r[5],hora:r[6],ubi:r[7],conf:r[8],conflicto:r[9]||''})});
- if(Object.keys(nuevo).length)salidas=nuevo;pintar();}).catch(()=>{});
+ if(Object.keys(nuevo).length)salidas=nuevo;pintar();if(diaAbierto){let pp=diaAbierto.split('-');let dd=new Date(+pp[0],+pp[1]-1,+pp[2]);let dv=document.querySelector('.day[data-clave="'+diaAbierto+'"]');if(dv)dv.classList.add('sel');pintarFichas(dd,false)}}).catch(()=>{});
 fetch(csvUrl('Compromisos'),{cache:'no-store'}).then(r=>r.text()).then(txt=>{
  let rows=parseCSV(txt);if(rows.length<2||rows[0][0]!='fecha')return;
  compromisos={};rows.slice(1).forEach(r=>{if(r[0])compromisos[r[0]]=r[1]+(r[2]?' — '+r[2]:'')});pintar();}).catch(()=>{});
