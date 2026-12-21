@@ -104,7 +104,8 @@ function parseCSV(txt){let rows=[],row=[],cur='',q=false;for(let i=0;i<txt.lengt
  else if(c=='"')q=true;else if(c==','){row.push(cur);cur=''}
  else if(c=='\n'){row.push(cur);rows.push(row);row=[];cur=''}else if(c!='\r')cur+=c}
  if(cur||row.length){row.push(cur);rows.push(row)}return rows}
-function csvUrl(hoja){return 'https://docs.google.com/spreadsheets/d/'+TABLA_ID+'/gviz/tq?tqx=out:csv&headers=1&sheet='+hoja}
+function csvUrl(hoja){return 'https://docs.google.com/spreadsheets/d/'+TABLA_ID+'/gviz/tq?tqx=out:csv&headers=1&sheet='+hoja+'&t='+Date.now()}
+function cargarDatos(){
 fetch(csvUrl('Salidas'),{cache:'no-store'}).then(r=>r.text()).then(txt=>{
  let rows=parseCSV(txt);if(rows.length<2||rows[0][0]!='fecha')return;
  /* gviz deja fecha/bosquejo vacíos en filas viejas con tipos mezclados:
@@ -117,5 +118,9 @@ fetch(csvUrl('Salidas'),{cache:'no-store'}).then(r=>r.text()).then(txt=>{
 fetch(csvUrl('Compromisos'),{cache:'no-store'}).then(r=>r.text()).then(txt=>{
  let rows=parseCSV(txt);if(rows.length<2||rows[0][0]!='fecha')return;
  compromisos={};rows.slice(1).forEach(r=>{if(r[0])compromisos[r[0]]=r[1]+(r[2]?' — '+r[2]:'')});pintar();}).catch(()=>{});
+}
+cargarDatos();
+window.addEventListener('pageshow',cargarDatos);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)cargarDatos()});
 pintar();
 </script></body></html>
