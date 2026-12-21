@@ -174,9 +174,11 @@ fetch(csvUrl('Salidas'),{cache:'no-store'}).then(r=>r.text()).then(txt=>{
  let rows=parseCSV(txt);if(rows.length<2||rows[0][0]!='fecha')return;
  /* gviz deja fecha/bosquejo vacíos en filas viejas con tipos mezclados:
     se rellenan desde el respaldo incrustado, solo si la fila sigue en la tabla */
- let respaldo={};Object.keys(salidas).forEach(f=>salidas[f].forEach(s=>respaldo[s.orador+'|'+s.titulo]={fecha:f,disc:s.disc}));
- let nuevo={};rows.slice(1).forEach(r=>{if(!r[1])return;let ref=respaldo[r[1]+'|'+r[4]]||{};
-  let fecha=r[0]||ref.fecha;if(!fecha)return;(nuevo[fecha]=nuevo[fecha]||[]).push(
+ /* clave con congregación: mismo orador+discurso en dos congregaciones
+    (Ezequiel 174 Magnolias/Ejidos) no debe cruzarse al recargar */
+ let respaldo={};Object.keys(salidas).forEach(f=>salidas[f].forEach(s=>{let k=s.orador+'|'+s.cong+'|'+s.titulo;if(!respaldo[k])respaldo[k]={fecha:f,disc:s.disc}}));
+ let nuevo={},vistos={};rows.slice(1).forEach(r=>{if(!r[1])return;let ref=respaldo[r[1]+'|'+r[2]+'|'+r[4]]||{};
+  let fecha=r[0]||ref.fecha;if(!fecha)return;let vk=fecha+'|'+r[1]+'|'+r[2];if(vistos[vk])return;vistos[vk]=1;(nuevo[fecha]=nuevo[fecha]||[]).push(
   {orador:r[1],cong:r[2],disc:r[3]||ref.disc||'',titulo:r[4],cancion:r[5],hora:r[6],ubi:r[7],conf:r[8],conflicto:r[9]||''})});
  if(Object.keys(nuevo).length)salidas=nuevo;pintar();if(diaAbierto){let pp=diaAbierto.split('-');let dd=new Date(+pp[0],+pp[1]-1,+pp[2]);let dv=document.querySelector('.day[data-clave="'+diaAbierto+'"]');if(dv)dv.classList.add('sel');pintarFichas(dd,false)}}).catch(()=>{});
 fetch(csvUrl('Compromisos'),{cache:'no-store'}).then(r=>r.text()).then(txt=>{
