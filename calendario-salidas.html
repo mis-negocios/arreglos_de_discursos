@@ -104,12 +104,16 @@ function parseCSV(txt){let rows=[],row=[],cur='',q=false;for(let i=0;i<txt.lengt
  else if(c=='"')q=true;else if(c==','){row.push(cur);cur=''}
  else if(c=='\n'){row.push(cur);rows.push(row);row=[];cur=''}else if(c!='\r')cur+=c}
  if(cur||row.length){row.push(cur);rows.push(row)}return rows}
-function csvUrl(hoja){return 'https://docs.google.com/spreadsheets/d/'+TABLA_ID+'/gviz/tq?tqx=out:csv&sheet='+hoja}
+function csvUrl(hoja){return 'https://docs.google.com/spreadsheets/d/'+TABLA_ID+'/gviz/tq?tqx=out:csv&headers=1&sheet='+hoja}
 fetch(csvUrl('Salidas'),{cache:'no-store'}).then(r=>r.text()).then(txt=>{
  let rows=parseCSV(txt);if(rows.length<2||rows[0][0]!='fecha')return;
- let nuevo={};rows.slice(1).forEach(r=>{if(!r[0])return;(nuevo[r[0]]=nuevo[r[0]]||[]).push(
-  {orador:r[1],cong:r[2],disc:r[3],titulo:r[4],cancion:r[5],hora:r[6],ubi:r[7],conf:r[8],conflicto:r[9]||''})});
- salidas=nuevo;pintar();}).catch(()=>{});
+ /* gviz deja fecha/bosquejo vacíos en filas viejas con tipos mezclados:
+    se rellenan desde el respaldo incrustado, solo si la fila sigue en la tabla */
+ let respaldo={};Object.keys(salidas).forEach(f=>salidas[f].forEach(s=>respaldo[s.orador+'|'+s.titulo]={fecha:f,disc:s.disc}));
+ let nuevo={};rows.slice(1).forEach(r=>{if(!r[1])return;let ref=respaldo[r[1]+'|'+r[4]]||{};
+  let fecha=r[0]||ref.fecha;if(!fecha)return;(nuevo[fecha]=nuevo[fecha]||[]).push(
+  {orador:r[1],cong:r[2],disc:r[3]||ref.disc||'',titulo:r[4],cancion:r[5],hora:r[6],ubi:r[7],conf:r[8],conflicto:r[9]||''})});
+ if(Object.keys(nuevo).length)salidas=nuevo;pintar();}).catch(()=>{});
 fetch(csvUrl('Compromisos'),{cache:'no-store'}).then(r=>r.text()).then(txt=>{
  let rows=parseCSV(txt);if(rows.length<2||rows[0][0]!='fecha')return;
  compromisos={};rows.slice(1).forEach(r=>{if(r[0])compromisos[r[0]]=r[1]+(r[2]?' — '+r[2]:'')});pintar();}).catch(()=>{});
