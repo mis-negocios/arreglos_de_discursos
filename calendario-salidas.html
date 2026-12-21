@@ -20,6 +20,10 @@ button{border:0;background:#2e75b6;color:#fff;border-radius:999px;padding:9px 16
 .ficha.mini h2{font-size:15px}
 .ficha .mini-datos{padding:6px 12px 8px;font-size:13px;color:#5b6b80}
 .ficha .mini-datos b{color:#17365d}
+.ficha .toca{color:#c9a227;font-weight:700;font-size:13px;white-space:nowrap;text-align:center}
+.ficha .toca .flecha{display:block;font-size:20px;line-height:1}
+.ficha.abierta{outline:2px solid #c9a227;outline-offset:-2px}
+.ficha.abierta .top{cursor:pointer}
 .ficha .top{background:#17365d;color:#fff;padding:8px 12px;border-bottom:4px solid #c9a227;display:flex;justify-content:space-between;align-items:center;gap:10px}
 .f-foto{width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid #c9a227;flex:none}
 .ficha h2{margin:0;font-size:17px}.ficha .fecha{opacity:.9;margin-top:1px;font-size:12px}
@@ -53,12 +57,11 @@ function pintar(){
   div.dataset.clave=k;div.onclick=()=>tocarDia(d);
   grid.appendChild(div);}
 }
-/* Tarjetas del día (diseño de Edy, 21 dic 2026): al tocar un día con
-   2+ salidas se abren las tarjetas chiquitas abajo; al tocar una se
-   amplía a todo lo ancho arriba y las demás siguen chiquitas abajo;
-   tocar otra chiquita la expande y achica la anterior; tocar el
-   calendario otra vez (el mismo día) cierra ambas. Día de una sola
-   salida: se muestra expandida como antes. */
+/* Tarjetas del día en acordeón (aprobado por Edy, 21 dic 2026): día con
+   2+ salidas muestra las tarjetas chiquitas abajo en su orden, con
+   flechita «Toca para ver»; tocar una la abre en su lugar sin subir,
+   tocar la misma la cierra y abrir otra cierra la anterior. Día de una
+   sola salida: se muestra expandida como antes. */
 let diaAbierto=null, expandida=null;
 function cerrarFichas(){diaAbierto=null;expandida=null;document.getElementById('fichas').innerHTML='';
  document.querySelectorAll('.day.sel').forEach(e=>e.classList.remove('sel'))}
@@ -81,7 +84,7 @@ function filaDato(nombre,valor,esUbi){
  else b.textContent=valor||'—';
  f.appendChild(sp);f.appendChild(b);return f;
 }
-function tarjetaExpandida(d,s,fechaTxt){
+function tarjetaExpandida(d,s,fechaTxt,idx){
  let sec=document.createElement('section');sec.className='ficha';
  let top=document.createElement('div');top.className='top';
  let izq=document.createElement('div');
@@ -89,6 +92,7 @@ function tarjetaExpandida(d,s,fechaTxt){
  let fe=document.createElement('div');fe.className='fecha';fe.textContent=fechaTxt;
  izq.appendChild(h);izq.appendChild(fe);top.appendChild(izq);
  if(s&&FOTOS[s.orador.split(' ')[0]]){let img=document.createElement('img');img.className='f-foto';img.alt='';img.src=FOTOS[s.orador.split(' ')[0]];top.appendChild(img)}
+ if(idx!==undefined&&idx!==null){sec.classList.add('abierta');let toca=document.createElement('div');toca.className='toca';toca.innerHTML='<span class="flecha">⌃</span>Toca para cerrar';top.appendChild(toca);top.title='Tocar para cerrar';top.onclick=function(){expandida=null;pintarFichas(d,false)}}
  sec.appendChild(top);
  let datos=document.createElement('div');datos.className='datos';
  if(s){
@@ -124,18 +128,19 @@ function tarjetaExpandida(d,s,fechaTxt){
  sec.appendChild(datos);return sec;
 }
 function tarjetaMini(d,s,fechaTxt,idx){
- let sec=document.createElement('section');sec.className='ficha mini';sec.title='Tocar para ampliar';
+ let sec=document.createElement('section');sec.className='ficha mini';sec.title='Tocar para ver';
  let top=document.createElement('div');top.className='top';
  let izq=document.createElement('div');
  let h=document.createElement('h2');h.textContent=s.orador;
  let fe=document.createElement('div');fe.className='fecha';fe.textContent=fechaTxt;
  izq.appendChild(h);izq.appendChild(fe);top.appendChild(izq);
  if(FOTOS[s.orador.split(' ')[0]]){let img=document.createElement('img');img.className='f-foto';img.alt='';img.src=FOTOS[s.orador.split(' ')[0]];top.appendChild(img)}
+ let toca=document.createElement('div');toca.className='toca';toca.innerHTML='<span class="flecha">⌄</span>Toca para ver';top.appendChild(toca);
  sec.appendChild(top);
  let md=document.createElement('div');md.className='mini-datos';
  let b=document.createElement('b');b.textContent=s.cong||'';
  md.appendChild(b);
- md.appendChild(document.createTextNode(' · '+(s.hora||'')+(s.disc?' · Discurso '+s.disc:'')+' · Toque para ampliar'));
+ md.appendChild(document.createTextNode(' · '+(s.hora||'')+(s.disc?' · Discurso '+s.disc:'')+''));
  sec.appendChild(md);
  sec.onclick=function(){expandida=idx;pintarFichas(d,false)};
  return sec;
@@ -147,8 +152,7 @@ function pintarFichas(d,scroll){
  let fechaTxt=diasLargos[(d.getDay()+6)%7]+' '+d.getDate()+' de '+meses[d.getMonth()]+' de '+d.getFullYear();
  if(lista.length<=1){cont.appendChild(tarjetaExpandida(d,lista[0]||null,fechaTxt));}
  else{
-  if(expandida!==null&&lista[expandida])cont.appendChild(tarjetaExpandida(d,lista[expandida],fechaTxt));
-  lista.forEach(function(s,i){if(i!==expandida)cont.appendChild(tarjetaMini(d,s,fechaTxt,i))});
+  lista.forEach(function(s,i){cont.appendChild(i===expandida?tarjetaExpandida(d,s,fechaTxt,i):tarjetaMini(d,s,fechaTxt,i))});
  }
  if(scroll&&cont.firstChild)cont.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
