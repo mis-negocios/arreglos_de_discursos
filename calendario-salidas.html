@@ -142,6 +142,43 @@ function descargarTarjetaNegra(d,s,fechaTxt){
   img.onerror=resto;img.src=foto;
  }else resto();
 }
+
+/* --- Reagendar (prueba local, 22 dic 2026) ---
+   «Esta fecha no puedo» pide confirmación, BORRA la fecha de la tabla
+   limpia vía Cerebro action=salidaCancelar y solo si se borró abre
+   WhatsApp a Raymundo con su aviso corto + liga DIRECTA al WhatsApp
+   del encargado de esa fecha (número que devuelve el Cerebro en
+   cancelada.whatsappEncargado, nunca escrito en el código) con el
+   mensaje de reagendar ya escrito; Raymundo toca la liga y va
+   directo con el encargado. Sin WhatsApp del encargado, respaldo:
+   liga del Cerebro para que Raymundo se envíe el mensaje aparte.
+   Si el borrado falla no se abre WhatsApp y se muestra el error. */
+const FORMULARIO_REAGENDAR_URL='https://mis-negocios.github.io/arreglos_de_discursos/?v=12';
+const canceladasReagendar=new Set();
+function idOradorReagendar(nombre){return String(nombre||'').trim().split(/\s+/)[0].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
+function ligaReagendar(orador,fechaISO,cong,disc,hora){
+ return FORMULARIO_REAGENDAR_URL+'&reagendar='+encodeURIComponent(idOradorReagendar(orador))
+  +'&disc='+encodeURIComponent(disc||'')+'&cong='+encodeURIComponent(cong||'')
+  +'&fechaVieja='+encodeURIComponent(fechaISO||'')
+  +(hora?'&hora='+encodeURIComponent(hora):'');}
+function numeroWhatsAppEncargado(valor){
+ let d=String(valor||'').replace(/\D/g,'');
+ if(d.length===10)return '52'+d;
+ if(d.length===12&&d.indexOf('52')===0)return d;
+ return '';}
+function textoReagendar(orador,fechaTxt,fechaISO,cong,disc,hora,cancelada){
+ let nombre=String(orador||'').trim().split(/\s+/)[0];
+ let paraEncargado='Hola hermano, soy Raymundo. '+orador+' no puede el '+fechaTxt+' en '+cong
+  +' (discurso '+disc+'). ¿Me ayudas a reagendarlo? Abre esta liga y elige otra fecha solo para '+nombre+':\n'
+  +ligaReagendar(orador,fechaISO,cong,disc,hora);
+ let aviso='Hola Raymundo, soy '+orador+'. Esta fecha no puedo: '+fechaTxt+', '+cong
+  +' (discurso '+disc+'). Ya se borró de la tabla, favor de reagendarla, por favor.';
+ let encargado=cancelada&&cancelada.encargado?String(cancelada.encargado).trim():'';
+ let numero=numeroWhatsAppEncargado(cancelada&&cancelada.whatsappEncargado);
+ if(numero)return aviso+'\n\nToca esta liga para enviarle a '+(encargado||'el encargado')
+  +' el mensaje de reagendar:\nhttps://wa.me/'+numero+'?text='+encodeURIComponent(paraEncargado);
+ return aviso+'\n\nToca esta liga, envíate el mensaje para el encargado y reenvíaselo:\n'
+  +ESCRITURA_URL+'?action=whatsapp&orador=edgar&text='+encodeURIComponent(paraEncargado);}
 function tarjetaExpandida(d,s,fechaTxt,idx){
  let sec=document.createElement('section');sec.className='ficha';
  let top=document.createElement('div');top.className='top';
@@ -174,20 +211,43 @@ function tarjetaExpandida(d,s,fechaTxt,idx){
    let btnR=document.createElement('button');btnR.textContent='Esta fecha no puedo, favor de reagendar';btnR.style.cssText='flex:1 1 240px;padding:10px 14px;font-size:15px;font-weight:700;background:#fff;color:#8a5a00;border:2px solid #c9a227';
    let msg=document.createElement('div');msg.style.cssText='font-size:12px;margin-top:6px;color:#5b6b80';
    let btnD=document.createElement('button');btnD.textContent='Descargar la tarjeta';btnD.style.cssText='display:none;width:100%;padding:11px 14px;font-size:15px;font-weight:700;background:#17365d;margin-top:10px';
-   btnD.onclick=function(){descargarTarjetaNegra(d,s,fechaTxt);msg.textContent='Descargando tu tarjeta negra en PNG.';};
-   if(String(s.conf||'').toLowerCase().indexOf('s')===0)btnD.style.display='block';
+   let SLUGS={'Ezequiel':'ezequiel-quiroz','Lucio':'lucio-antonio-cenobio','Daniel':'daniel-morales'};
+   btnD.onclick=function(){descargarTarjetaNegra(d,s,fechaTxt);msg.textContent='Descargando tu tarjeta negra en PNG y abriendo Salidas Nueva…';let slug=SLUGS[s.orador.split(' ')[0]];if(slug)setTimeout(function(){window.open('https://mis-negocios.github.io/salidas-nueva/carrusel/?orador='+slug,'_blank')},600);};
+   if(String(s.conf||'').toLowerCase().indexOf('s')===0){btnD.style.display='block';btn.textContent='✓ Confirmado';}
    btn.onclick=function(){
     let can=inp.value.trim();btn.disabled=true;btn.textContent='Guardando…';
     let q='?action=salidaConfirmar&fecha='+encodeURIComponent(clave(d))+'&orador='+encodeURIComponent(s.orador)+'&cancion='+encodeURIComponent(can);
     fetch(ESCRITURA_URL+q).then(function(r){return r.json()}).then(function(r){
-      btn.disabled=false;btn.textContent='Confirmar';
+      btn.disabled=false;btn.textContent=(r&&r.ok)?'✓ Confirmado':'Confirmar';
       msg.textContent=(r&&r.ok)?'Confirmado y guardado. Gracias. Ya puedes descargar tu tarjeta.':'No se pudo guardar; inténtelo de nuevo.';
       if(r&&r.ok){s.conf='Sí';filaConf.querySelector('b').textContent='Sí';if(can){s.cancion=can;filaCan.querySelector('b').textContent=can}btnD.style.display='block';btnD.scrollIntoView({behavior:'smooth',block:'nearest'})}})
-     .catch(function(){btn.disabled=false;btn.textContent='Confirmar';msg.textContent='No se pudo enviar; inténtelo de nuevo.'});};
+     .catch(function(){btn.disabled=false;btn.textContent=(String(s.conf||'').toLowerCase().indexOf('s')===0)?'✓ Confirmado':'Confirmar';msg.textContent='No se pudo enviar; inténtelo de nuevo.'});};
    btnR.onclick=function(){
-    let texto='Hola Raymundo, soy '+s.orador+'. Esta fecha no puedo: '+fechaTxt+', '+s.cong+' (discurso '+s.disc+'). Favor de reagendarla, por favor.';
-    window.open(ESCRITURA_URL+'?action=whatsapp&orador=edgar&text='+encodeURIComponent(texto),'_blank');
-    msg.textContent='Se abrió WhatsApp con el mensaje ya preparado para Raymundo; solo toca enviar. Tu salida no se borra hasta que él la reagende.';};
+    if(!confirm('¿Seguro? Se borrará esta fecha ('+fechaTxt+', '+s.cong+') de la tabla y se avisará a Raymundo para reagendarla.'))return;
+    let ventana=window.open('','_blank');
+    btn.disabled=true;btnR.disabled=true;btnR.textContent='Borrando la fecha…';
+    msg.textContent='Borrando esta fecha de la tabla…';
+    let q='?action=salidaCancelar&fecha='+encodeURIComponent(clave(d))
+     +'&orador='+encodeURIComponent(s.orador)+'&congregacion='+encodeURIComponent(s.cong)
+     +'&bosquejo='+encodeURIComponent(s.disc);
+    fetch(ESCRITURA_URL+q).then(function(r){return r.json()}).then(function(r){
+     if(r&&r.ok){
+      canceladasReagendar.add(clave(d)+'|'+s.orador);
+      let texto=textoReagendar(s.orador,fechaTxt,clave(d),s.cong,s.disc,s.hora,r.cancelada);
+      let url=ESCRITURA_URL+'?action=whatsapp&orador=edgar&text='+encodeURIComponent(texto);
+      if(ventana)ventana.location=url;else window.open(url,'_blank');
+      let k=clave(d);salidas[k]=(salidas[k]||[]).filter(function(x){return x!==s});
+      if(!salidas[k].length)delete salidas[k];
+      pintar();cerrarFichas();
+     }else{
+      if(ventana)ventana.close();
+      btn.disabled=false;btnR.disabled=false;btnR.textContent='Esta fecha no puedo, favor de reagendar';
+      msg.textContent='No se pudo borrar la fecha; no se avisó a Raymundo. Inténtelo de nuevo.';
+     }})
+    .catch(function(){
+     if(ventana)ventana.close();
+     btn.disabled=false;btnR.disabled=false;btnR.textContent='Esta fecha no puedo, favor de reagendar';
+     msg.textContent='No se pudo borrar la fecha; no se avisó a Raymundo. Inténtelo de nuevo.'});};
    btns.appendChild(btn);btns.appendChild(btnR);caja.appendChild(btns);caja.appendChild(btnD);caja.appendChild(msg);datos.appendChild(caja);
   }
  } else {
@@ -250,7 +310,7 @@ fetch(csvUrl('Salidas'),{cache:'no-store'}).then(r=>r.text()).then(txt=>{
     (Ezequiel 174 Magnolias/Ejidos) no debe cruzarse al recargar */
  let respaldo={};Object.keys(salidas).forEach(f=>salidas[f].forEach(s=>{let k=s.orador+'|'+s.cong+'|'+s.titulo;if(!respaldo[k])respaldo[k]={fecha:f,disc:s.disc}}));
  let nuevo={},vistos={};rows.slice(1).forEach(r=>{if(!r[1])return;let ref=respaldo[r[1]+'|'+r[2]+'|'+r[4]]||{};
-  let fecha=r[0]||ref.fecha;if(!fecha)return;let vk=fecha+'|'+r[1]+'|'+r[2];if(vistos[vk])return;vistos[vk]=1;(nuevo[fecha]=nuevo[fecha]||[]).push(
+  let fecha=r[0]||ref.fecha;if(!fecha)return;if(canceladasReagendar.has(fecha+'|'+r[1]))return;let vk=fecha+'|'+r[1]+'|'+r[2];if(vistos[vk])return;vistos[vk]=1;(nuevo[fecha]=nuevo[fecha]||[]).push(
   {orador:r[1],cong:r[2],disc:r[3]||ref.disc||'',titulo:r[4],cancion:r[5],hora:r[6],ubi:r[7],conf:r[8],conflicto:r[9]||''})});
  if(Object.keys(nuevo).length)salidas=nuevo;pintar();if(diaAbierto){let pp=diaAbierto.split('-');let dd=new Date(+pp[0],+pp[1]-1,+pp[2]);let dv=document.querySelector('.day[data-clave="'+diaAbierto+'"]');if(dv)dv.classList.add('sel');pintarFichas(dd,false)}}).catch(()=>{});
 fetch(csvUrl('Compromisos'),{cache:'no-store'}).then(r=>r.text()).then(txt=>{

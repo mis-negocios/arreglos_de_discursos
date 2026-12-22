@@ -432,6 +432,33 @@
       // una fecha por orador: al elegirla, las demás se ponen en gris;
       // para cambiarla se toca la misma fecha o «Borrar fechas».
 
+      /* ---------- Modo reagendar (prueba local, 22 dic 2026) ----------
+         Con ?reagendar=<id-orador>&disc=<n>&cong=<nombre>
+         &fechaVieja=<yyyy-mm-dd>[&hora=<texto>] el formulario muestra
+         SOLO ese orador, con su discurso ya elegido y la congregación
+         precargada, para que el encargado elija la fecha nueva. La
+         fecha vieja ya se borró de la tabla al cancelar; aquí además
+         se bloquea para que no la vuelva a elegir. Al enviar guarda
+         con salidaNueva&reagendar=1. Sin parámetros: formulario normal.
+         Sin teléfonos en el código. */
+      var REAGENDAR = (function () {
+        var q = new URLSearchParams(location.search);
+        var id = (q.get("reagendar") || "").trim().toLowerCase();
+        if (!id) return null;
+        return {
+          id: id,
+          disc: (q.get("disc") || "").trim(),
+          cong: (q.get("cong") || "").trim(),
+          fechaVieja: (q.get("fechaVieja") || "").trim(),
+          hora: (q.get("hora") || "").trim()
+        };
+      })();
+      function claveViejaReagendar() {
+        if (!REAGENDAR) return 0;
+        var m = REAGENDAR.fechaVieja.match(/^(20\d{2})-(\d{1,2})-(\d{1,2})/);
+        return m ? Number(m[1]) * 10000 + Number(m[2]) * 100 + Number(m[3]) : 0;
+      }
+
       // Oradores y discursos según las tarjetas de la carpeta «Arreglos de Discursos».
       var ORADORES = [
         {
@@ -535,6 +562,65 @@
         ORADORES.forEach(function (o) { pintarTarjeta(o.id); });
       }
 
+      /* Aplicar modo reagendar: solo ese orador, discurso elegido,
+         congregación y horario precargados, aviso claro arriba. */
+      if (REAGENDAR) {
+        var oradorReag = null;
+        ORADORES.forEach(function (o) { if (o.id === REAGENDAR.id) oradorReag = o; });
+        if (oradorReag) {
+          ORADORES.forEach(function (o) {
+            var c = document.getElementById("card-" + o.id);
+            if (c && o.id !== REAGENDAR.id) c.style.display = "none";
+          });
+          var idxDisc = -1;
+          oradorReag.discursos.forEach(function (d, i) {
+            if (String(d.n) === REAGENDAR.disc) idxDisc = i;
+          });
+          if (idxDisc >= 0) seleccion[REAGENDAR.id] = idxDisc;
+          pintarTarjeta(REAGENDAR.id);
+          var tarjetaReag = document.getElementById("card-" + REAGENDAR.id);
+          if (tarjetaReag) {
+            tarjetaReag.classList.add("abierta");
+            var cabReag = tarjetaReag.querySelector("[data-desplegar]");
+            if (cabReag) cabReag.setAttribute("aria-expanded", "true");
+          }
+          if (REAGENDAR.cong) document.getElementById("cong").value = REAGENDAR.cong;
+          if (REAGENDAR.hora) document.getElementById("horarioSuReunion").value = REAGENDAR.hora;
+          var claveVieja = claveViejaReagendar();
+          if (claveVieja) {
+            // FECHAS_OCUPADAS_ORADOR se define más abajo; si aún no
+            // existe, se crea y la lectura en vivo vuelve a bloquearla.
+            if (typeof FECHAS_OCUPADAS_ORADOR === "undefined" || !FECHAS_OCUPADAS_ORADOR) FECHAS_OCUPADAS_ORADOR = {};
+            if (!FECHAS_OCUPADAS_ORADOR[REAGENDAR.id]) FECHAS_OCUPADAS_ORADOR[REAGENDAR.id] = {};
+            FECHAS_OCUPADAS_ORADOR[REAGENDAR.id][claveVieja] =
+              "Esa fecha ya se canceló; elija otra";
+          }
+          var fechaViejaTxt = REAGENDAR.fechaVieja;
+          if (claveVieja) {
+            var av = Math.floor(claveVieja / 10000);
+            var rv = claveVieja % 10000;
+            fechaViejaTxt = ["domingo","lunes","martes","miércoles","jueves","viernes","sábado"][new Date(av, Math.floor(rv / 100) - 1, rv % 100).getDay()] +
+              " " + (rv % 100) + " de " + ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"][Math.floor(rv / 100) - 1] + " de " + av;
+          }
+          document.title = "Reagendar — " + oradorReag.nombre;
+          var h1Reag = document.querySelector("header.hero h1");
+          if (h1Reag) h1Reag.textContent = "Reagendar la salida de " + oradorReag.nombre;
+          var etiquetaReag = document.querySelector(".etiqueta-destino");
+          if (etiquetaReag) etiquetaReag.textContent = "Reagendar";
+          var introReag = document.querySelector("header.hero p");
+          if (introReag) introReag.innerHTML =
+            oradorReag.nombre + " no puede el <strong>" + fechaViejaTxt + "</strong>" +
+            (REAGENDAR.cong ? " en " + REAGENDAR.cong : "") +
+            ". Esa fecha ya se canceló. Elija una fecha nueva solo para él" +
+            (idxDisc >= 0 ? " (su discurso " + REAGENDAR.disc + " ya quedó elegido)" : "") +
+            " y pulse <strong>Enviar por WhatsApp</strong>.";
+          var tituloOradores = document.getElementById("t-oradores");
+          if (tituloOradores) tituloOradores.textContent = "Elija la fecha nueva";
+          var otroForm = document.querySelector(".otro-form");
+          if (otroForm) otroForm.style.display = "none";
+        }
+      }
+
       /* ---------- Calendario para elegir la fecha de cada orador ----------
          Al tocar el campo de fecha de una tarjeta se abre el calendario del
          mes, con toda la semana a la vista y un selector de mes arriba
@@ -575,6 +661,13 @@
         alejandro: {},
         edgar: {}
       };
+      // Modo reagendar: la fecha vieja queda bloqueada también en el
+      // respaldo fijo (por si la lectura en vivo falla).
+      if (REAGENDAR && claveViejaReagendar()) {
+        if (!FECHAS_OCUPADAS_ORADOR[REAGENDAR.id]) FECHAS_OCUPADAS_ORADOR[REAGENDAR.id] = {};
+        FECHAS_OCUPADAS_ORADOR[REAGENDAR.id][claveViejaReagendar()] =
+          "Esa fecha ya se canceló; elija otra";
+      }
       function motivoBloqueo(id, clave) {
         if (FECHAS_BLOQUEADAS[clave]) return FECHAS_BLOQUEADAS[clave];
         var propias = FECHAS_OCUPADAS_ORADOR[id] || {};
@@ -631,12 +724,12 @@
         // gviz puede dejar fecha vacía en filas viejas con tipos mezclados:
         // respaldo por orador+título, igual que el calendario.
         var respaldoFecha = {
-          "ezequiel quiroz|¿quién será digno de entrar en el nuevo mundo de dios?": 20270220,
-          "daniel morales|la presencia y la gobernación del mesías": 20270306
+          "ezequiel quiroz|magnolias san pablo|¿quién será digno de entrar en el nuevo mundo de dios?": 20270220,
+          "daniel morales|magnolias san pablo|la presencia y la gobernación del mesías": 20270306
         };
         salidasRows.slice(1).forEach(function (r) {
           var clave = claveDesdeFechaTxt(r[0]) ||
-            respaldoFecha[String(r[1] || "").trim().toLowerCase() + "|" + String(r[4] || "").trim().toLowerCase()] || 0;
+            respaldoFecha[String(r[1] || "").trim().toLowerCase() + "|" + String(r[2] || "").trim().toLowerCase() + "|" + String(r[4] || "").trim().toLowerCase()] || 0;
           var nombre = String(r[1] || "").trim().toLowerCase();
           var id = nombre.indexOf("lucio") === 0 ? "lucio" :
                    nombre.indexOf("ezequiel") === 0 ? "ezequiel" :
@@ -649,6 +742,11 @@
         });
         if (!vistas) return false;
         FECHAS_OCUPADAS_ORADOR = nuevas;
+        if (REAGENDAR && claveViejaReagendar()) {
+          if (!FECHAS_OCUPADAS_ORADOR[REAGENDAR.id]) FECHAS_OCUPADAS_ORADOR[REAGENDAR.id] = {};
+          FECHAS_OCUPADAS_ORADOR[REAGENDAR.id][claveViejaReagendar()] =
+            "Esa fecha ya se canceló; elija otra";
+        }
         if (compromisosRows && compromisosRows.length > 1 && compromisosRows[0][0] === "fecha") {
           var bloqueos = {};
           compromisosRows.slice(1).forEach(function (r) {
@@ -982,7 +1080,8 @@
           "&hora=" + encodeURIComponent(horarioTxt) +
           "&ubicacion=" + encodeURIComponent(ubicacionTxt) +
           "&encargado=" + encodeURIComponent(encargadoNombre) +
-          "&whatsapp=" + encodeURIComponent(encargadoWhats);
+          "&whatsapp=" + encodeURIComponent(encargadoWhats) +
+          (REAGENDAR ? "&reagendar=1&fechaVieja=" + encodeURIComponent(REAGENDAR.fechaVieja) : "");
         return fetch(CEREBRO_URL + q).then(function (resp) { return resp.json(); })
           .then(function (r) { return { ok: !!(r && r.ok), duplicado: !!(r && r.duplicado) }; })
           .catch(function () { return { ok: false }; });
@@ -1068,6 +1167,7 @@
           lineas.push("Discurso: N.º " + e.d.n + " — " + e.d.t);
           lineas.push("Fecha: " + e.fecha);
         });
+        if (REAGENDAR) lineas.push("Reagendar: la fecha anterior (" + REAGENDAR.fechaVieja + ") ya se canceló; esta es la fecha nueva.");
         lineas.push("Comuníquese con el orador sólo si es necesario.");
 
         var mensaje = lineas.join("\n");
