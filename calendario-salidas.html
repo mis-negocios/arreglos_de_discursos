@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Calendario de Salidas 2027</title><!-- v8 acordeon flechita -->
+<title>Calendario de Salidas 2027</title><!-- v9 confirmar o enviar para reagendar -->
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#eef2f7;color:#17365d}
 .wrap{max-width:900px;margin:0 auto;padding:4px}
@@ -84,6 +84,64 @@ function filaDato(nombre,valor,esUbi){
  else b.textContent=valor||'—';
  f.appendChild(sp);f.appendChild(b);return f;
 }
+function envolver(ctx,texto,x,y,maxW,alto){
+ let palabras=String(texto||'').split(/\s+/),linea='',yy=y;
+ palabras.forEach(function(p){
+  let prueba=linea?linea+' '+p:p;
+  if(ctx.measureText(prueba).width>maxW&&linea){ctx.fillText(linea,x,yy);yy+=alto;linea=p}
+  else linea=prueba;});
+ if(linea){ctx.fillText(linea,x,yy);yy+=alto}
+ return yy;
+}
+function descargarTarjetaNegra(d,s,fechaTxt){
+ let W=1080,H=1350,cv=document.createElement('canvas');cv.width=W;cv.height=H;
+ let x=cv.getContext('2d');
+ let g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#16283c');g.addColorStop(.55,'#0b1622');g.addColorStop(1,'#060b12');
+ x.fillStyle=g;x.fillRect(0,0,W,H);
+ x.strokeStyle='#c9a227';x.lineWidth=6;x.strokeRect(36,36,W-72,H-72);
+ x.strokeStyle='rgba(201,162,39,.45)';x.lineWidth=2;x.strokeRect(54,54,W-108,H-108);
+ x.textAlign='center';
+ x.fillStyle='#e8c96a';x.font='700 34px system-ui,sans-serif';
+ x.fillText('DISCURSO PÚBLICO'+(s.disc?'  ·  Núm. '+s.disc:''),W/2,128);
+ function resto(){
+  x.fillStyle='#ffffff';x.font='700 64px Georgia,serif';
+  let y=envolver(x,s.orador,W/2,560,W-220,72);
+  x.fillStyle='#e8c96a';x.font='700 28px system-ui,sans-serif';x.fillText('O R A D O R',W/2,y+6);y+=58;
+  x.strokeStyle='#c9a227';x.lineWidth=3;x.beginPath();x.moveTo(W/2-180,y);x.lineTo(W/2+180,y);x.stroke();y+=78;
+  x.fillStyle='#f5ecd2';x.font='italic 600 46px Georgia,serif';
+  y=envolver(x,'«'+(s.titulo||'Tema por confirmar')+'»',W/2,y,W-200,58);y+=34;
+  let hora=String(s.hora||'').split(',').slice(1).join(',').trim()||s.hora||'—';
+  let filas=[['FECHA',fechaTxt],['HORARIO',hora],['CONGREGACIÓN',s.cong||'—']];
+  if(s.cancion)filas.push(['CANCIÓN',s.cancion]);
+  filas.forEach(function(f){
+   x.fillStyle='#c9a227';x.font='700 25px system-ui,sans-serif';x.fillText(f[0],W/2,y);y+=44;
+   x.fillStyle='#ffffff';x.font='600 40px system-ui,sans-serif';
+   y=envolver(x,f[1],W/2,y,W-200,48);y+=26;});
+  let bw=360,bh=64,bx=(W-bw)/2,by=Math.min(y+6,H-150);
+  x.fillStyle='#1d3a24';x.strokeStyle='#7fae7f';x.lineWidth=3;
+  if(x.roundRect){x.beginPath();x.roundRect(bx,by,bw,bh,32);x.fill();x.stroke()}
+  else{x.fillRect(bx,by,bw,bh);x.strokeRect(bx,by,bw,bh)}
+  x.fillStyle='#bfe6bf';x.font='700 34px system-ui,sans-serif';x.fillText('✓ Confirmado',W/2,by+44);
+  cv.toBlob(function(blob){
+   let a=document.createElement('a');
+   a.href=URL.createObjectURL(blob);
+   a.download='Tarjeta_'+s.orador.split(' ')[0]+'_'+clave(d)+'.png';
+   document.body.appendChild(a);a.click();a.remove();
+   setTimeout(function(){URL.revokeObjectURL(a.href)},4000);
+  },'image/png');
+ }
+ let foto=FOTOS[s.orador.split(' ')[0]];
+ if(foto){
+  let img=new Image();
+  img.onload=function(){
+   let cx=W/2,cy=330,r=150;
+   x.save();x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.clip();
+   x.drawImage(img,cx-r,cy-r,r*2,r*2);x.restore();
+   x.strokeStyle='#c9a227';x.lineWidth=8;x.beginPath();x.arc(cx,cy,r+4,0,Math.PI*2);x.stroke();
+   resto();};
+  img.onerror=resto;img.src=foto;
+ }else resto();
+}
 function tarjetaExpandida(d,s,fechaTxt,idx){
  let sec=document.createElement('section');sec.className='ficha';
  let top=document.createElement('div');top.className='top';
@@ -111,16 +169,26 @@ function tarjetaExpandida(d,s,fechaTxt,idx){
    let inp=document.createElement('input');inp.inputMode='numeric';inp.value=s.cancion||'';
    inp.style.cssText='width:70px;padding:6px;border:1px solid #b8c4d4;border-radius:8px';
    lab.appendChild(inp);caja.appendChild(lab);
-   let btn=document.createElement('button');btn.textContent='Confirmar';btn.style.cssText='padding:7px 14px;font-size:14px;margin-left:8px';
+   let btns=document.createElement('div');btns.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin-top:10px';
+   let btn=document.createElement('button');btn.textContent='Confirmar';btn.style.cssText='flex:1 1 140px;padding:10px 14px;font-size:15px;font-weight:700;background:#1e7a46';
+   let btnR=document.createElement('button');btnR.textContent='Esta fecha no puedo, favor de reagendar';btnR.style.cssText='flex:1 1 240px;padding:10px 14px;font-size:15px;font-weight:700;background:#fff;color:#8a5a00;border:2px solid #c9a227';
    let msg=document.createElement('div');msg.style.cssText='font-size:12px;margin-top:6px;color:#5b6b80';
+   let btnD=document.createElement('button');btnD.textContent='Descargar la tarjeta';btnD.style.cssText='display:none;width:100%;padding:11px 14px;font-size:15px;font-weight:700;background:#17365d;margin-top:10px';
+   btnD.onclick=function(){descargarTarjetaNegra(d,s,fechaTxt);msg.textContent='Descargando tu tarjeta negra en PNG.';};
+   if(String(s.conf||'').toLowerCase().indexOf('s')===0)btnD.style.display='block';
    btn.onclick=function(){
-    let can=inp.value.trim();
+    let can=inp.value.trim();btn.disabled=true;btn.textContent='Guardando…';
     let q='?action=salidaConfirmar&fecha='+encodeURIComponent(clave(d))+'&orador='+encodeURIComponent(s.orador)+'&cancion='+encodeURIComponent(can);
     fetch(ESCRITURA_URL+q).then(function(r){return r.json()}).then(function(r){
-      msg.textContent=(r&&r.ok)?'Confirmado. Gracias.':'No se pudo guardar; inténtelo de nuevo.';
-      if(r&&r.ok){s.conf='Sí';filaConf.querySelector('b').textContent='Sí';if(can){s.cancion=can;filaCan.querySelector('b').textContent=can}}})
-     .catch(function(){msg.textContent='No se pudo enviar; inténtelo de nuevo.'});};
-   caja.appendChild(btn);caja.appendChild(msg);datos.appendChild(caja);
+      btn.disabled=false;btn.textContent='Confirmar';
+      msg.textContent=(r&&r.ok)?'Confirmado y guardado. Gracias. Ya puedes descargar tu tarjeta.':'No se pudo guardar; inténtelo de nuevo.';
+      if(r&&r.ok){s.conf='Sí';filaConf.querySelector('b').textContent='Sí';if(can){s.cancion=can;filaCan.querySelector('b').textContent=can}btnD.style.display='block';btnD.scrollIntoView({behavior:'smooth',block:'nearest'})}})
+     .catch(function(){btn.disabled=false;btn.textContent='Confirmar';msg.textContent='No se pudo enviar; inténtelo de nuevo.'});};
+   btnR.onclick=function(){
+    let texto='Hola Raymundo, soy '+s.orador+'. Esta fecha no puedo: '+fechaTxt+', '+s.cong+' (discurso '+s.disc+'). Favor de reagendarla, por favor.';
+    window.open(ESCRITURA_URL+'?action=whatsapp&orador=edgar&text='+encodeURIComponent(texto),'_blank');
+    msg.textContent='Se abrió WhatsApp con el mensaje ya preparado para Raymundo; solo toca enviar. Tu salida no se borra hasta que él la reagende.';};
+   btns.appendChild(btn);btns.appendChild(btnR);caja.appendChild(btns);caja.appendChild(btnD);caja.appendChild(msg);datos.appendChild(caja);
   }
  } else {
   ['Congregación','Bosquejo','Título','Canción','Día y hora','Ubicación','Confirmado'].forEach(n=>datos.appendChild(filaDato(n,'—')));
